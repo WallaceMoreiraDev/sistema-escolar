@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -6,9 +6,8 @@ import {
   X,
   Plus,
   Trash2,
-  Image as ImageIcon,
+  Megaphone,
   AlertTriangle,
-  UploadCloud,
   ExternalLink,
   Loader2,
 } from 'lucide-react';
@@ -17,17 +16,17 @@ import {
   avisoBadgeEnum,
   noticeLinkSchema,
 } from '@shared/schemas/noticeSchema';
-import { NoticeDTO } from '@shared/types';
+import { NoticeAttachmentDTO, NoticeDTO } from '@shared/types';
 import {
   useCreateNotice,
   useUpdateNotice,
-  useUploadNoticeImage,
-  useRemoveNoticeImage,
+  useUploadNoticeAttachment,
+  useDeleteNoticeAttachment,
 } from '../../mural/hooks/useNotices';
+import { FileDropzone } from '@/components/ui/FileDropzone';
+import type { AttachmentItemSummary } from '@/utils/attachmentUtils';
 import { ApiError } from '@/utils/apiError';
 import { getErrorMessage } from '@/utils/errorMessages';
-
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 const noticeFormSchema = z.object({
   titulo: z
@@ -56,17 +55,14 @@ interface NoticeFormModalProps {
 export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormModalProps) {
   const createMutation = useCreateNotice();
   const updateMutation = useUpdateNotice();
-  const uploadImageMutation = useUploadNoticeImage();
-  const removeImageMutation = useRemoveNoticeImage();
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadAttachmentMutation = useUploadNoticeAttachment();
+  const deleteAttachmentMutation = useDeleteNoticeAttachment();
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCompressing, setIsCompressing] = useState(false);
-  const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
-  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
-  const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
+  const [existingAttachments, setExistingAttachments] = useState<NoticeAttachmentDTO[]>([]);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
 
   const {
     register,
@@ -95,20 +91,10 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
     name: 'links',
   });
 
-  // Limpeza de ObjectURL temporário ao desmontar ou trocar de preview
-  useEffect(() => {
-    return () => {
-      if (imagePreviewUrl) {
-        URL.revokeObjectURL(imagePreviewUrl);
-      }
-    };
-  }, [imagePreviewUrl]);
-
   useEffect(() => {
     if (isOpen) {
       setErrorMessage(null);
-      setSelectedImageFile(null);
-      setImagePreviewUrl(null);
+      setPendingFiles([]);
 
       if (noticeToEdit) {
         setValue('titulo', noticeToEdit.titulo);
@@ -121,7 +107,7 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
             ? noticeToEdit.links.map((l) => ({ titulo: l.titulo, url: l.url }))
             : []
         );
-        setExistingImageUrl(noticeToEdit.imagemUrl || null);
+        setExistingAttachments(noticeToEdit.anexos || []);
       } else {
         reset({
           titulo: '',
@@ -130,94 +116,30 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
           badgeDestaque: undefined,
           links: [],
         });
-        setExistingImageUrl(null);
+        setExistingAttachments([]);
       }
     } else {
-      setSelectedImageFile(null);
-      setImagePreviewUrl(null);
+      setPendingFiles([]);
     }
   }, [isOpen, noticeToEdit, setValue, reset]);
 
   if (!isOpen) return null;
 
-  // Manipulação de seleção e compressão de imagem
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const isBusy =
+    isSubmitting ||
+    isCompressing ||
+    uploadAttachmentMutation.isPending ||
+    deleteAttachmentMutation.isPending;
 
-    setErrorMessage(null);
-
-    // Validação estrita de extensão e MIME type contra spoofing
-    const allowedExtensions: Record<string, string[]> = {
-      'image/jpeg': ['.jpg', '.jpeg'],
-      'image/png': ['.png'],
-      'image/webp': ['.webp'],
-    };
-
-    const extIndex = file.name.lastIndexOf('.');
-    const ext = extIndex !== -1 ? file.name.substring(extIndex).toLowerCase() : '';
-
-    if (!allowedExtensions[file.type] || !allowedExtensions[file.type].includes(ext)) {
-      setErrorMessage(
-        'Formato de arquivo não suportado. Por favor, envie uma imagem nos formatos JPEG (.jpg, .jpeg), PNG (.png) ou WEBP (.webp).'
-      );
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      return;
-    }
-
-    if (file.size > MAX_IMAGE_BYTES) {
-      setErrorMessage('A imagem selecionada excede o limite máximo permitido de 5 MB.');
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      return;
-    }
-
-    setIsCompressing(true);
-    try {
-      let fileToSave = file;
-      try {
-        const imageCompression = (await import('browser-image-compression')).default;
-        const options = {
-          maxSizeMB: 1,
-          maxWidthOrHeight: 1920,
-          useWebWorker: true,
-        };
-        const compressedBlob = await imageCompression(file, options);
-        fileToSave = new File([compressedBlob], file.name, {
-          type: compressedBlob.type,
-          lastModified: Date.now(),
-        });
-      } catch (compErr) {
-        console.warn('Falha na compressão da imagem, utilizando arquivo original:', compErr);
-      }
-
-      if (imagePreviewUrl) {
-        URL.revokeObjectURL(imagePreviewUrl);
-      }
-      setSelectedImageFile(fileToSave);
-      setImagePreviewUrl(URL.createObjectURL(fileToSave));
-    } catch {
-      setErrorMessage('Erro ao processar a imagem selecionada.');
-    } finally {
-      setIsCompressing(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
-
-  const handleRemoveSelectedImage = () => {
-    if (imagePreviewUrl) {
-      URL.revokeObjectURL(imagePreviewUrl);
-      setImagePreviewUrl(null);
-    }
-    setSelectedImageFile(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
-  const handleRemoveExistingImage = async () => {
+  const handleDeleteExistingAttachment = async (anexo: AttachmentItemSummary) => {
     if (!noticeToEdit) return;
     setErrorMessage(null);
     try {
-      await removeImageMutation.mutateAsync(noticeToEdit.id);
-      setExistingImageUrl(null);
+      await deleteAttachmentMutation.mutateAsync({
+        noticeId: noticeToEdit.id,
+        anexoId: anexo.id,
+      });
+      setExistingAttachments((prev) => prev.filter((item) => item.id !== anexo.id));
     } catch (err) {
       if (err instanceof ApiError) {
         setErrorMessage(
@@ -226,7 +148,7 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
             : getErrorMessage(err.code, err.message)
         );
       } else {
-        setErrorMessage('Não foi possível remover a imagem atual do aviso.');
+        setErrorMessage('Não foi possível excluir o anexo selecionado.');
       }
     }
   };
@@ -236,34 +158,27 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
     setIsSubmitting(true);
 
     try {
+      let targetNoticeId: string;
+
       if (noticeToEdit) {
-        // 1. Atualiza dados textuais e links
         await updateMutation.mutateAsync({ id: noticeToEdit.id, data });
-
-        // 2. Se houver nova imagem selecionada, faz o upload
-        if (selectedImageFile) {
-          await uploadImageMutation.mutateAsync({
-            id: noticeToEdit.id,
-            file: selectedImageFile,
-          });
-        }
+        targetNoticeId = noticeToEdit.id;
       } else {
-        // 1. Cria o aviso
         const createdNotice = await createMutation.mutateAsync(data);
+        targetNoticeId = createdNotice.id;
+      }
 
-        // 2. Se houver imagem selecionada, envia logo em seguida
-        if (selectedImageFile) {
-          await uploadImageMutation.mutateAsync({
-            id: createdNotice.id,
-            file: selectedImageFile,
+      // Upload sequencial dos novos anexos físicos (cota cumulativa de 5 MB)
+      if (pendingFiles.length > 0) {
+        for (const file of pendingFiles) {
+          await uploadAttachmentMutation.mutateAsync({
+            noticeId: targetNoticeId,
+            file,
           });
         }
       }
 
-      if (imagePreviewUrl) {
-        URL.revokeObjectURL(imagePreviewUrl);
-        setImagePreviewUrl(null);
-      }
+      setPendingFiles([]);
       reset();
       onClose();
     } catch (err) {
@@ -291,7 +206,7 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
         <div className="p-6 border-b border-slate-200/50 dark:border-slate-800/50 flex justify-between items-center bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-bold">
-              <ImageIcon className="w-5 h-5" />
+              <Megaphone className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">
@@ -305,7 +220,8 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
           <button
             type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors bg-white dark:bg-slate-800 rounded-full shadow-sm border border-slate-200 dark:border-slate-700 active:scale-95"
+            disabled={isBusy}
+            className="p-2 text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors bg-white dark:bg-slate-800 rounded-full shadow-sm border border-slate-200 dark:border-slate-700 active:scale-95 disabled:opacity-50 cursor-pointer"
             aria-label="Fechar formulário"
           >
             <X className="w-5 h-5" />
@@ -330,7 +246,8 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
               </label>
               <select
                 {...register('remetente')}
-                className="w-full bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all font-medium text-slate-800 dark:text-slate-200"
+                disabled={isBusy}
+                className="w-full bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all font-medium text-slate-800 dark:text-slate-200 disabled:opacity-50"
               >
                 <option value="">Selecione...</option>
                 <option value="Diretoria ETEC">Diretoria ETEC</option>
@@ -348,7 +265,8 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
               </label>
               <select
                 {...register('badgeDestaque')}
-                className="w-full bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all font-medium text-slate-800 dark:text-slate-200"
+                disabled={isBusy}
+                className="w-full bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all font-medium text-slate-800 dark:text-slate-200 disabled:opacity-50"
               >
                 <option value="">Selecione...</option>
                 <option value="Urgente">Urgente (Vermelho)</option>
@@ -356,7 +274,9 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
                 <option value="Evento">Evento (Verde)</option>
               </select>
               {errors.badgeDestaque && (
-                <span className="text-xs font-bold text-red-500">{errors.badgeDestaque.message}</span>
+                <span className="text-xs font-bold text-red-500">
+                  {errors.badgeDestaque.message}
+                </span>
               )}
             </div>
           </div>
@@ -369,8 +289,9 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
             <input
               type="text"
               {...register('titulo')}
+              disabled={isBusy}
               placeholder="Ex: Semana Acadêmica de Tecnologia e Inovação"
-              className="w-full bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all font-medium text-slate-800 dark:text-slate-200"
+              className="w-full bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all font-medium text-slate-800 dark:text-slate-200 disabled:opacity-50"
             />
             {errors.titulo && (
               <span className="text-xs font-bold text-red-500">{errors.titulo.message}</span>
@@ -384,138 +305,13 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
             </label>
             <textarea
               {...register('mensagem')}
+              disabled={isBusy}
               placeholder="Digite todos os detalhes e orientações do aviso..."
               rows={4}
-              className="w-full bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all resize-none font-medium text-slate-800 dark:text-slate-200"
-            ></textarea>
+              className="w-full bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all resize-none font-medium text-slate-800 dark:text-slate-200 disabled:opacity-50"
+            />
             {errors.mensagem && (
               <span className="text-xs font-bold text-red-500">{errors.mensagem.message}</span>
-            )}
-          </div>
-
-          {/* Seção de Imagem de Destaque (Cartaz / Banner) */}
-          <div className="space-y-3 pt-2 border-t border-slate-200/60 dark:border-slate-800/60">
-            <div className="flex items-center justify-between">
-              <label className="text-sm font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                <ImageIcon className="w-4 h-4 text-primary" />
-                Imagem de Destaque (Cartaz / Banner)
-              </label>
-              <span className="text-xs text-slate-400 font-medium">Máximo: 5 MB</span>
-            </div>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-
-            {/* Imagem Já Existente (no modo de edição) */}
-            {existingImageUrl && !imagePreviewUrl && (
-              <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 space-y-3">
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                      Cartaz cadastrado atualmente
-                    </p>
-                    <span className="text-[11px] text-slate-400 block mt-0.5">
-                      Substitua enviando uma nova imagem ou remova abaixo.
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 transition-colors shadow-xs"
-                    >
-                      Trocar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleRemoveExistingImage}
-                      disabled={removeImageMutation.isPending}
-                      className="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors border border-rose-200/60 dark:border-rose-900"
-                      title="Excluir imagem atual"
-                      aria-label="Excluir imagem atual"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-                <div className="rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-2 flex items-center justify-center">
-                  <img
-                    src={existingImageUrl}
-                    alt="Cartaz atual"
-                    className="max-h-48 w-auto mx-auto object-contain rounded-lg shadow-xs"
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Preview da Nova Imagem Selecionada */}
-            {imagePreviewUrl && selectedImageFile && (
-              <div className="p-3.5 rounded-2xl border border-primary/30 bg-primary/5 space-y-3 animate-in fade-in">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
-                      {selectedImageFile.name}
-                    </p>
-                    <span className="text-[11px] text-slate-500 block mt-0.5">
-                      {(selectedImageFile.size / 1024).toFixed(0)} KB • Pronta para envio
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors shadow-xs"
-                    >
-                      Trocar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleRemoveSelectedImage}
-                      className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors bg-white border border-rose-200/60 shadow-xs"
-                      title="Remover seleção"
-                      aria-label="Remover seleção"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-                <div className="rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-950/60 border border-primary/20 p-2 flex items-center justify-center">
-                  <img
-                    src={imagePreviewUrl}
-                    alt="Nova imagem"
-                    className="max-h-48 w-auto mx-auto object-contain rounded-lg shadow-xs"
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Área de Seleção de Imagem (quando não há imagem selecionada ou existente) */}
-            {!existingImageUrl && !imagePreviewUrl && (
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isCompressing}
-                className="w-full border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-primary/50 rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center text-center transition-all bg-slate-50/50 dark:bg-slate-900/30 group cursor-pointer"
-              >
-                <div className="w-10 h-10 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 group-hover:text-primary group-hover:border-primary/30 transition-all shadow-sm mb-2">
-                  {isCompressing ? (
-                    <Loader2 className="w-5 h-5 animate-spin text-primary" />
-                  ) : (
-                    <UploadCloud className="w-5 h-5" />
-                  )}
-                </div>
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                  {isCompressing ? 'Otimizando imagem...' : 'Clique para selecionar um cartaz ou banner'}
-                </p>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Formatos aceitos: JPG, PNG ou WEBP (até 5 MB)
-                </p>
-              </button>
             )}
           </div>
 
@@ -529,8 +325,8 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
               <button
                 type="button"
                 onClick={() => appendLink({ titulo: '', url: '' })}
-                disabled={linkFields.length >= 2}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-primary/10 text-primary hover:bg-primary/20 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                disabled={linkFields.length >= 2 || isBusy}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-primary/10 text-primary hover:bg-primary/20 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Adicionar Link
@@ -539,7 +335,8 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
 
             {linkFields.length === 0 ? (
               <div className="p-4 rounded-2xl bg-slate-50/60 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800 text-center text-xs text-slate-400 font-medium">
-                Nenhum link adicionado. Você pode incluir até 2 links externos (ex: formulários, editais ou cronogramas).
+                Nenhum link adicionado. Você pode incluir até 2 links externos (ex: formulários,
+                editais ou cronogramas).
               </div>
             ) : (
               <div className="space-y-3">
@@ -555,7 +352,8 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
                       <button
                         type="button"
                         onClick={() => removeLink(index)}
-                        className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
+                        disabled={isBusy}
+                        className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
                         title="Remover link"
                         aria-label="Remover link"
                       >
@@ -568,8 +366,9 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
                         <input
                           type="text"
                           {...register(`links.${index}.titulo`)}
+                          disabled={isBusy}
                           placeholder="Título (ex: Edital Oficial)"
-                          className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary focus:border-transparent font-medium"
+                          className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary focus:border-transparent font-medium disabled:opacity-50"
                         />
                         {errors.links?.[index]?.titulo && (
                           <span className="text-[11px] font-bold text-red-500 block">
@@ -582,8 +381,9 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
                         <input
                           type="url"
                           {...register(`links.${index}.url`)}
+                          disabled={isBusy}
                           placeholder="URL (https://...)"
-                          className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary focus:border-transparent font-medium"
+                          className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary focus:border-transparent font-medium disabled:opacity-50"
                         />
                         {errors.links?.[index]?.url && (
                           <span className="text-[11px] font-bold text-red-500 block">
@@ -598,25 +398,42 @@ export function NoticeFormModal({ isOpen, onClose, noticeToEdit }: NoticeFormMod
             )}
           </div>
 
+          {/* Seção Unificada de Múltiplos Anexos com Drag-and-Drop (14 formatos, 5 MB cumulativos) */}
+          <FileDropzone
+            label="Anexos do Comunicado (Imagens, PDFs, Office, Planilhas, TXT e ZIP)"
+            existingAttachments={existingAttachments}
+            pendingFiles={pendingFiles}
+            onAddPendingFiles={(files) => setPendingFiles((prev) => [...prev, ...files])}
+            onRemovePendingFile={(idx) =>
+              setPendingFiles((prev) => prev.filter((_, i) => i !== idx))
+            }
+            onDeleteExistingAttachment={noticeToEdit ? handleDeleteExistingAttachment : undefined}
+            isDeletingExisting={deleteAttachmentMutation.isPending}
+            disabled={isSubmitting || uploadAttachmentMutation.isPending}
+            onCompressingChange={setIsCompressing}
+          />
+
           {/* Rodapé com Ações */}
           <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-3 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              disabled={isSubmitting || isCompressing}
-              className="px-5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold rounded-xl transition-all text-sm disabled:opacity-50"
+              disabled={isBusy}
+              className="px-5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold rounded-xl transition-all text-sm disabled:opacity-50 cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || isCompressing}
-              className="px-6 py-2.5 bg-primary hover:bg-primary/90 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition-all disabled:opacity-50 min-w-[140px] text-sm shadow-md shadow-primary/20"
+              disabled={isBusy}
+              className="px-6 py-2.5 bg-primary hover:bg-primary/90 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition-all disabled:opacity-50 min-w-[140px] text-sm shadow-md shadow-primary/20 cursor-pointer"
             >
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Salvando...</span>
+                  <span>
+                    {uploadAttachmentMutation.isPending ? 'Enviando anexos...' : 'Salvando...'}
+                  </span>
                 </>
               ) : isCompressing ? (
                 <>

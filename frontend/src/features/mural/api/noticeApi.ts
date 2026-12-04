@@ -1,6 +1,8 @@
 import {
   ApiResponse,
   ApiErrorResponse,
+  AttachmentDownloadResponseDTO,
+  NoticeAttachmentDTO,
   NoticeDTO,
   CreateNoticePayload,
   UpdateNoticePayload,
@@ -169,6 +171,101 @@ export const noticeApi = {
 
     const data: ApiResponse<NoticeDTO> = await res.json();
     return data.data;
+  },
+
+  /**
+   * Realiza o upload de um anexo físico (14 formatos oficiais, cota cumulativa 5 MB) para o aviso (ADMIN).
+   * Rota: POST /api/avisos/:id/anexos
+   */
+  async uploadNoticeAttachment(
+    token: string,
+    noticeId: string,
+    file: File
+  ): Promise<ApiResponse<NoticeAttachmentDTO>> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const res = await fetch(`${API_URL}/api/avisos/${noticeId}/anexos`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: formData,
+    });
+
+    if (!res.ok) {
+      const errorData = (await res.json().catch(() => null)) as ApiErrorResponse | null;
+      throw new ApiError(
+        errorData?.code || 'UNKNOWN_ERROR',
+        res.status,
+        errorData?.details,
+        errorData?.message
+      );
+    }
+
+    return (await res.json()) as ApiResponse<NoticeAttachmentDTO>;
+  },
+
+  /**
+   * Remove um anexo físico específico de um aviso geral (ADMIN).
+   * Rota: DELETE /api/avisos/:id/anexos/:anexoId
+   */
+  async deleteNoticeAttachment(
+    token: string,
+    noticeId: string,
+    anexoId: string
+  ): Promise<ApiResponse<{ message: string }>> {
+    const res = await fetch(`${API_URL}/api/avisos/${noticeId}/anexos/${anexoId}`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!res.ok) {
+      const errorData = (await res.json().catch(() => null)) as ApiErrorResponse | null;
+      throw new ApiError(
+        errorData?.code || 'UNKNOWN_ERROR',
+        res.status,
+        errorData?.details,
+        errorData?.message
+      );
+    }
+
+    return (await res.json()) as ApiResponse<{ message: string }>;
+  },
+
+  /**
+   * Obtém URLs assinadas (inline e forceDownloadUrl) para visualização/download de um anexo do Mural Geral.
+   * Rota: GET /api/avisos/:id/anexos/:anexoId/download?disposition=inline|attachment
+   */
+  async getNoticeAttachmentDownloadUrl(
+    token: string,
+    noticeId: string,
+    anexoId: string,
+    disposition?: 'inline' | 'attachment'
+  ): Promise<ApiResponse<AttachmentDownloadResponseDTO>> {
+    const query = disposition ? `?disposition=${encodeURIComponent(disposition)}` : '';
+    const res = await fetch(
+      `${API_URL}/api/avisos/${noticeId}/anexos/${anexoId}/download${query}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!res.ok) {
+      const errorData = (await res.json().catch(() => null)) as ApiErrorResponse | null;
+      throw new ApiError(
+        errorData?.code || 'UNKNOWN_ERROR',
+        res.status,
+        errorData?.details,
+        errorData?.message
+      );
+    }
+
+    return (await res.json()) as ApiResponse<AttachmentDownloadResponseDTO>;
   },
 
   /**
