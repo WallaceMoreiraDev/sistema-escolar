@@ -4,29 +4,19 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   X,
   Calendar,
+  CalendarClock,
   CheckCircle2,
   Circle,
-  FileText,
-  FileSpreadsheet,
   ExternalLink,
   AlertTriangle,
   BookOpen,
   Paperclip,
-  Download,
-  AlertCircle,
-  Loader2,
 } from 'lucide-react';
 import { EventAttachmentDTO } from '@shared/types';
 import { useClassEvent, useToggleEventCompletion } from '../../class-admin/hooks/useClassEvents';
 import { useAuth } from '@/features/auth/contexts/AuthContext';
 import { eventApi } from '../../class-admin/api/eventApi';
-import { AttachmentImagePreview } from '../../class-admin/components/AttachmentImagePreview';
-import {
-  formatFileSize,
-  isImageAttachment,
-  isSpreadsheetAttachment,
-} from '../../class-admin/utils/attachmentUtils';
-import { triggerFileDownload } from '../../class-admin/utils/downloadHelper';
+import { AttachmentGallery } from '@/components/ui/AttachmentGallery';
 import { sanitizeSafeUrl } from '@/utils/urlSecurity';
 
 export function EventModal() {
@@ -44,8 +34,6 @@ export function EventModal() {
     }
   };
 
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
 
   const onClose = () => {
@@ -58,34 +46,12 @@ export function EventModal() {
     }
   };
 
-  const handleDownload = async (anexoId: string, nomeArquivo: string) => {
-    if (!rawEvent || !session?.access_token) return;
-
-    try {
-      setDownloadingId(anexoId);
-      setActionError(null);
-
-      const res = await eventApi.getAttachmentDownloadUrl(
-        session.access_token,
-        rawEvent.id,
-        anexoId
-      );
-
-      triggerFileDownload(res.data.downloadUrl, nomeArquivo);
-    } catch {
-      setActionError(
-        'Não foi possível realizar o download do anexo. Tente novamente mais tarde.'
-      );
-    } finally {
-      setDownloadingId(null);
-    }
-  };
-
   // Mapeamento e formatação visual dos dados do evento
   let event: {
     materia: string;
     categoria: string;
     dataHoraLimite: string;
+    dataReferenciaFormatted: string | null;
     descricao?: string | null;
     anexoUrl?: string | null;
     links: Array<{ titulo: string; url: string }>;
@@ -93,7 +59,6 @@ export function EventModal() {
   } | null = null;
 
   let isExpiredPastSevenDays = false;
-  let hasAttachments = false;
 
   if (rawEvent) {
     const rawLimit = new Date(rawEvent.dataHoraLimite);
@@ -107,10 +72,19 @@ export function EventModal() {
       minute: '2-digit',
     });
 
+    const dataReferenciaFormatted = rawEvent.dataReferencia
+      ? new Date(rawEvent.dataReferencia).toLocaleDateString('pt-BR', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+        })
+      : null;
+
     event = {
       materia: rawEvent.materia,
       categoria: rawEvent.categoria,
       dataHoraLimite: `${dateFormatted} às ${timeFormatted}`,
+      dataReferenciaFormatted,
       descricao: rawEvent.descricao,
       anexoUrl: rawEvent.anexoUrl,
       links: rawEvent.links || [],
@@ -119,7 +93,6 @@ export function EventModal() {
 
     const sevenDaysInMs = 7 * 24 * 60 * 60 * 1000;
     isExpiredPastSevenDays = now - rawLimit.getTime() > sevenDaysInMs;
-    hasAttachments = !!rawEvent.anexos && rawEvent.anexos.length > 0;
   }
 
   // Configuração visual de cores por categoria (consistente com o calendário)
@@ -255,9 +228,17 @@ export function EventModal() {
                 {event.materia}
               </h2>
 
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
-                <Calendar className="w-4 h-4 text-primary shrink-0" />
-                <span className="capitalize">{event.dataHoraLimite}</span>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                  <Calendar className="w-4 h-4 text-primary shrink-0" />
+                  <span className="capitalize">{event.dataHoraLimite}</span>
+                </div>
+                {event.dataReferenciaFormatted && (
+                  <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <CalendarClock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span>Passada em {event.dataReferenciaFormatted}</span>
+                  </div>
+                )}
               </div>
 
               {/* Botão de Toggle de Conclusão */}
@@ -288,13 +269,6 @@ export function EventModal() {
 
             {/* Corpo do Modal com Scroll */}
             <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-slate-50/30 dark:bg-slate-900/30">
-              {actionError && (
-                <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs flex items-start gap-2 animate-in fade-in">
-                  <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                  <span>{actionError}</span>
-                </div>
-              )}
-
               {/* Descrição Detalhada */}
               <div>
                 <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-1.5">
@@ -322,7 +296,6 @@ export function EventModal() {
                     Links e Materiais de Apoio
                   </h4>
                   <div className="space-y-2">
-                    {/* Lista dinâmica de links estruturados */}
                     {event.links &&
                       event.links.map((link, idx) => (
                         <a
@@ -351,7 +324,6 @@ export function EventModal() {
                         </a>
                       ))}
 
-                    {/* Legado anexoUrl caso exista e não esteja na lista de links */}
                     {event.anexoUrl &&
                       (!event.links || !event.links.some((l) => l.url === event.anexoUrl)) && (
                         <a
@@ -382,112 +354,35 @@ export function EventModal() {
                 </div>
               )}
 
-              {/* ANEXOS FÍSICOS (Preview Inline de Imagens e Cards de Documentos/Planilhas) */}
+              {/* ANEXOS FÍSICOS UNIFICADOS (AttachmentGallery) */}
               <div>
                 <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2.5 flex items-center gap-1.5">
                   <Paperclip className="w-4 h-4" />
                   Anexos da Atividade
                 </h4>
 
-                {hasAttachments ? (
-                  <div className="space-y-3">
-                    <div className="space-y-3">
-                      {event.anexos.map((anexo) => {
-                        const isImg = isImageAttachment(anexo);
-                        const isSheet = isSpreadsheetAttachment(anexo);
-                        const isPdf = anexo.mimeType === 'application/pdf';
-                        const isDownloading = downloadingId === anexo.id;
-
-                        // Se for imagem, renderiza o componente de Preview Inline diretamente na tela
-                        if (isImg) {
-                          return (
-                            <AttachmentImagePreview
-                              key={anexo.id}
-                              eventId={rawEvent.id}
-                              anexo={anexo}
-                              canDelete={false}
-                            />
-                          );
-                        }
-
-                        // Se for Planilha, PDF ou outro arquivo físico, renderiza card com botão de baixar/abrir
-                        return (
-                          <div
-                            key={anexo.id}
-                            className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
-                          >
-                            <div className="flex items-center gap-3 overflow-hidden">
-                              <div
-                                className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                                  isSheet
-                                    ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400'
-                                    : isPdf
-                                    ? 'bg-rose-50 text-rose-500 dark:bg-rose-950/30 dark:text-rose-400'
-                                    : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                                }`}
-                              >
-                                {isSheet ? (
-                                  <FileSpreadsheet className="w-5 h-5" />
-                                ) : (
-                                  <FileText className="w-5 h-5" />
-                                )}
-                              </div>
-                              <div className="flex flex-col overflow-hidden">
-                                <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                                  {anexo.nomeArquivo}
-                                </span>
-                                <span className="text-xs text-slate-400">
-                                  {formatFileSize(anexo.tamanhoBytes)}
-                                </span>
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => handleDownload(anexo.id, anexo.nomeArquivo)}
-                              disabled={isDownloading}
-                              className="px-3 py-1.5 text-xs font-bold bg-primary/10 hover:bg-primary/20 text-primary rounded-lg flex items-center gap-1.5 transition-colors disabled:opacity-50 shrink-0 ml-3"
-                              title="Baixar ou visualizar documento"
-                            >
-                              {isDownloading ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <Download className="w-3.5 h-3.5" />
-                              )}
-                              <span>Baixar</span>
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* AVISO MANDATÓRIO DE AUTO-EXPURGO DE 7 DIAS */}
-                    <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-slate-600 dark:text-slate-300 text-xs leading-relaxed flex items-start gap-2.5">
-                      <AlertCircle className="w-4 h-4 shrink-0 text-slate-500 mt-0.5" />
-                      <span>
-                        <strong className="font-semibold text-slate-800 dark:text-slate-100">
-                          Nota:
-                        </strong>{' '}
-                        Para otimização de armazenamento do sistema, os arquivos anexados ficam
-                        disponíveis até 7 dias após o prazo final da atividade. Após esse período,
-                        os anexos físicos são automaticamente removidos.
-                      </span>
-                    </div>
-                  </div>
-                ) : isExpiredPastSevenDays ? (
-                  /* ESTADO VAZIO INFORMATIVO: ATIVIDADE EXPIRADA HÁ MAIS DE 7 DIAS */
-                  <div className="p-4 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40 text-amber-900 dark:text-amber-300 text-xs leading-relaxed flex items-start gap-2.5">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-                    <span>
-                      Os anexos desta atividade foram removidos para otimização do armazenamento (o
-                      prazo encerrou há mais de 7 dias).
-                    </span>
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate-400 italic bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
-                    Nenhum arquivo físico anexado a esta atividade.
-                  </p>
-                )}
+                <AttachmentGallery
+                  cacheScope="event"
+                  ownerId={rawEvent.id}
+                  attachments={event.anexos}
+                  enabled={Boolean(session?.access_token)}
+                  columns={1}
+                  showSevenDayPurgeNotice={true}
+                  isExpiredPastSevenDays={isExpiredPastSevenDays}
+                  emptyMessage="Nenhum arquivo físico anexado a esta atividade."
+                  getDownloadInfo={async (anexoId, disposition) => {
+                    if (!session?.access_token) {
+                      throw new Error('Usuário não autenticado.');
+                    }
+                    const res = await eventApi.getAttachmentDownloadUrl(
+                      session.access_token,
+                      rawEvent.id,
+                      anexoId,
+                      disposition
+                    );
+                    return res.data;
+                  }}
+                />
               </div>
             </div>
           </>
@@ -504,8 +399,9 @@ export function EventModal() {
               Este evento foi removido ou está indisponível para a sua turma no momento.
             </p>
             <button
+              type="button"
               onClick={onClose}
-              className="px-8 py-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold rounded-xl hover:opacity-90 transition-all hover:scale-105 active:scale-95 shadow-lg"
+              className="px-8 py-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold rounded-xl hover:opacity-90 transition-all hover:scale-105 active:scale-95 shadow-lg cursor-pointer"
             >
               Voltar para Agenda
             </button>

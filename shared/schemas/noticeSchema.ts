@@ -55,6 +55,11 @@ export const noticeIdParamSchema = z.object({
   id: z.string().uuid('ID do aviso inválido.'),
 });
 
+export const noticeAttachmentParamSchema = z.object({
+  id: z.string().uuid('ID do aviso inválido.'),
+  anexoId: z.string().uuid('ID do anexo inválido.'),
+});
+
 export const noticePaginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
 });
@@ -62,6 +67,7 @@ export const noticePaginationQuerySchema = z.object({
 export type CreateNoticeInput = z.infer<typeof createNoticeSchema>;
 export type UpdateNoticeInput = z.infer<typeof updateNoticeSchema>;
 export type NoticeIdParam = z.infer<typeof noticeIdParamSchema>;
+export type NoticeAttachmentParam = z.infer<typeof noticeAttachmentParamSchema>;
 export type NoticePaginationQuery = z.infer<typeof noticePaginationQuerySchema>;
 
 // ============================================================================

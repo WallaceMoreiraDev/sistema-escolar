@@ -3,6 +3,11 @@ import { Database, Json } from '@shared/types/database.types';
 import { EventLinkDTO, GrupoDestinatario } from '@shared/types/event.types';
 import { RawEventWithAttachments, RawEventAttachment } from '../dtos/eventDto';
 
+export interface ExpurgatedAttachmentItem {
+  bucket_name: string;
+  storage_path: string;
+}
+
 export class EventRepository {
   private static readonly BUCKET_NAME = 'eventos-anexos';
 
@@ -12,6 +17,7 @@ export class EventRepository {
     materia,
     categoria,
     data_hora_limite,
+    data_referencia,
     descricao,
     anexo_url,
     links,
@@ -37,21 +43,26 @@ export class EventRepository {
   constructor(private readonly supabase: SupabaseClient<Database>) {}
 
   /**
-   * Busca eventos de uma turma dentro de um intervalo de datas (data_hora_limite).
-   * Ordena cronologicamente de forma ascendente (data_hora_limite ASC).
-   * Inclui links, anexos e status de conclusão do usuário autenticado.
+   * Busca eventos de uma turma que ocorrem ou intersectam o período solicitado `[startDate, endDate]`.
+   * Retorna eventos cuja `data_hora_limite` está dentro do período OU cujo intervalo
+   * `[data_referencia, data_hora_limite]` intersecta `[startDate, endDate]`.
+   * Ordena cronologicamente de forma ascendente (`data_hora_limite ASC`).
    */
   async findEventsByPeriod(
     turmaId: string,
     startDate: string,
     endDate: string
   ): Promise<RawEventWithAttachments[]> {
+    const startIso = new Date(startDate).toISOString();
+    const endIso = new Date(endDate).toISOString();
+
     const { data, error } = await this.supabase
       .from('eventos')
       .select(EventRepository.EVENT_SELECT_FIELDS)
       .eq('turma_id', turmaId)
-      .gte('data_hora_limite', new Date(startDate).toISOString())
-      .lte('data_hora_limite', new Date(endDate).toISOString())
+      .or(
+        `and(data_hora_limite.gte.${startIso},data_hora_limite.lte.${endIso}),and(data_referencia.not.is.null,data_referencia.lte.${endIso},data_hora_limite.gte.${startIso})`
+      )
       .order('data_hora_limite', { ascending: true });
 
     if (error) {
@@ -112,19 +123,24 @@ export class EventRepository {
   }
 
   /**
-   * Insere um novo evento de turma no banco de dados com links JSONB e grupo destinatário.
+   * Insere um novo evento de turma no banco de dados com links JSONB, data de referência e grupo destinatário.
    */
   async create(payload: {
     turma_id: string;
     materia: string;
     categoria: Database['public']['Enums']['evento_categoria'];
     data_hora_limite: string;
+    data_referencia?: string | null;
     descricao?: string | null;
     anexo_url?: string | null;
     links?: EventLinkDTO[] | null;
     grupo_destinatario?: GrupoDestinatario;
     criado_por: string;
   }): Promise<RawEventWithAttachments> {
+    const linksValue: NonNullable<Json> = payload.links
+      ? (payload.links as unknown as NonNullable<Json>)
+      : [];
+
     const { data, error } = await this.supabase
       .from('eventos')
       .insert({
@@ -132,9 +148,12 @@ export class EventRepository {
         materia: payload.materia,
         categoria: payload.categoria,
         data_hora_limite: new Date(payload.data_hora_limite).toISOString(),
+        data_referencia: payload.data_referencia
+          ? new Date(payload.data_referencia).toISOString()
+          : null,
         descricao: payload.descricao ?? null,
         anexo_url: payload.anexo_url ?? null,
-        links: payload.links ? (payload.links as unknown as Json) : [],
+        links: linksValue,
         grupo_destinatario: payload.grupo_destinatario ?? 'TODOS',
         criado_por: payload.criado_por,
       })
@@ -149,7 +168,7 @@ export class EventRepository {
   }
 
   /**
-   * Atualiza os campos de um evento existente, incluindo links JSONB e grupo destinatário.
+   * Atualiza os campos de um evento existente, incluindo links JSONB, data de referência e grupo destinatário.
    */
   async update(
     id: string,
@@ -157,6 +176,7 @@ export class EventRepository {
       materia?: string;
       categoria?: Database['public']['Enums']['evento_categoria'];
       data_hora_limite?: string;
+      data_referencia?: string | null;
       descricao?: string | null;
       anexo_url?: string | null;
       links?: EventLinkDTO[] | null;
@@ -170,10 +190,17 @@ export class EventRepository {
     if (payload.data_hora_limite !== undefined) {
       updateData.data_hora_limite = new Date(payload.data_hora_limite).toISOString();
     }
+    if (payload.data_referencia !== undefined) {
+      updateData.data_referencia = payload.data_referencia
+        ? new Date(payload.data_referencia).toISOString()
+        : null;
+    }
     if (payload.descricao !== undefined) updateData.descricao = payload.descricao;
     if (payload.anexo_url !== undefined) updateData.anexo_url = payload.anexo_url;
     if (payload.links !== undefined) {
-      updateData.links = payload.links ? (payload.links as unknown as Json) : [];
+      updateData.links = payload.links
+        ? (payload.links as unknown as NonNullable<Json>)
+        : [];
     }
     if (payload.grupo_destinatario !== undefined) {
       updateData.grupo_destinatario = payload.grupo_destinatario;
@@ -355,21 +382,25 @@ export class EventRepository {
   }
 
   /**
-   * Executa a procedure RPC de expurgo de anexos cujos eventos expiraram há mais de 7 dias.
-   * Retorna os storage_paths para deleção física no Storage.
+   * Executa a procedure RPC multi-bucket `expurgar_anexos_sistema()`.
+   * Remove anexos de eventos expirados há mais de 7 dias e drena a fila de deleção multi-bucket.
+   * Retorna os pares `{ bucket_name, storage_path }` para deleção física nos respectivos buckets.
    */
-  async expurgateOldAttachments(): Promise<string[]> {
-    const { data, error } = await this.supabase.rpc('expurgar_anexos_antigos_eventos');
+  async expurgateOldAttachments(): Promise<ExpurgatedAttachmentItem[]> {
+    const { data, error } = await this.supabase.rpc('expurgar_anexos_sistema');
 
     if (error) {
       throw error;
     }
 
-    return (data || []).map((row) => row.storage_path);
+    return (data || []).map((row) => ({
+      bucket_name: row.bucket_name,
+      storage_path: row.storage_path,
+    }));
   }
 
   // ===========================================================================
-  // MÉTODOS DE SUPABASE STORAGE (Bucket: eventos-anexos)
+  // MÉTODOS DE SUPABASE STORAGE (Bucket: eventos-anexos e Multi-Bucket)
   // ===========================================================================
 
   /**
@@ -396,9 +427,16 @@ export class EventRepository {
    * Remove arquivos físicos do bucket eventos-anexos no Supabase Storage.
    */
   async removeStorageFiles(paths: string[]): Promise<void> {
+    return this.removeStorageFilesByBucket(EventRepository.BUCKET_NAME, paths);
+  }
+
+  /**
+   * Remove arquivos físicos de um bucket específico no Supabase Storage (suporte a expurgo multi-bucket).
+   */
+  async removeStorageFilesByBucket(bucketName: string, paths: string[]): Promise<void> {
     if (!paths.length) return;
     const { error } = await this.supabase.storage
-      .from(EventRepository.BUCKET_NAME)
+      .from(bucketName)
       .remove(paths);
 
     if (error) {
@@ -407,12 +445,21 @@ export class EventRepository {
   }
 
   /**
-   * Gera URL assinada com expiração de 1 hora para visualização/download seguro de anexo privado.
+   * Gera URL assinada temporária para visualização inline ou download forçado (`Content-Disposition: attachment`).
+   *
+   * @param path Caminho do arquivo no bucket `eventos-anexos`.
+   * @param expiresIn Tempo de expiração da URL em segundos (padrão: 3600s / 1 hora).
+   * @param downloadFileName Quando informado, força `Content-Disposition: attachment; filename="..."`.
    */
-  async createSignedUrl(path: string, expiresIn: number = 3600): Promise<string> {
+  async createSignedUrl(
+    path: string,
+    expiresIn: number = 3600,
+    downloadFileName?: string
+  ): Promise<string> {
+    const options = downloadFileName ? { download: downloadFileName } : undefined;
     const { data, error } = await this.supabase.storage
       .from(EventRepository.BUCKET_NAME)
-      .createSignedUrl(path, expiresIn);
+      .createSignedUrl(path, expiresIn, options);
 
     if (error || !data?.signedUrl) {
       throw error || new Error('Falha ao gerar URL assinada do anexo.');

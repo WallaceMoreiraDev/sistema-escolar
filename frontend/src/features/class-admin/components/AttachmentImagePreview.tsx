@@ -1,63 +1,96 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryKey } from '@tanstack/react-query';
 import {
-  Image as ImageIcon,
-  Maximize2,
-  Download,
-  Trash2,
-  Loader2,
   AlertCircle,
+  Download,
+  Image as ImageIcon,
+  Loader2,
+  Maximize2,
+  Trash2,
 } from 'lucide-react';
-import { EventAttachmentDTO } from '@shared/types';
-import { useAuth } from '@/features/auth/contexts/AuthContext';
-import { eventApi } from '../api/eventApi';
-import { formatFileSize } from '../utils/attachmentUtils';
+import type { AttachmentDownloadResponseDTO } from '@shared/types';
+import { formatFileSize, type AttachmentItemSummary } from '@/utils/attachmentUtils';
+import { downloadFileSafely } from '@/features/class-admin/utils/downloadHelper';
 import { ImageLightboxModal } from '@/components/ui/ImageLightboxModal';
-import { sanitizeSafeUrl } from '@/utils/urlSecurity';
 
-interface AttachmentImagePreviewProps {
-  eventId: string;
-  anexo: EventAttachmentDTO;
+export interface AttachmentImagePreviewProps {
+  /** Chave única do TanStack Query para cache da URL assinada (50 min). */
+  queryKey: QueryKey;
+  /** Função que solicita ao backend as URLs assinadas (`downloadUrl` e `forceDownloadUrl`). */
+  fetchDownloadInfo: () => Promise<AttachmentDownloadResponseDTO>;
+  /** Metadados do anexo de imagem. */
+  anexo: AttachmentItemSummary;
+  /** Controla se a query deve executar (ex: usuário autenticado). */
+  enabled?: boolean;
+  /** Exibe ação de exclusão no cabeçalho do preview quando permitido. */
   canDelete?: boolean;
+  /** Callback de exclusão quando `canDelete` for `true`. */
   onDelete?: () => void;
 }
 
+/**
+ * Componente agnóstico de pré-visualização inline de imagens privadas (Atividades da Turma e Mural Geral).
+ * Integra-se ao `ImageLightboxModal` com download multiplataforma real via `forceDownloadUrl`.
+ */
 export function AttachmentImagePreview({
-  eventId,
+  queryKey,
+  fetchDownloadInfo,
   anexo,
+  enabled = true,
   canDelete = false,
   onDelete,
 }: AttachmentImagePreviewProps) {
-  const { session } = useAuth();
-  const token = session?.access_token;
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const {
-    data: downloadUrl,
+    data: downloadInfo,
     isLoading,
     isError,
   } = useQuery({
-    queryKey: ['attachment-signed-url', eventId, anexo.id],
-    queryFn: async () => {
-      if (!token) throw new Error('Não autenticado');
-      const res = await eventApi.getAttachmentDownloadUrl(token, eventId, anexo.id);
-      return res.data?.downloadUrl || null;
-    },
-    enabled: !!token,
-    staleTime: 1000 * 60 * 50, // 50 minutos de cache para URL assinada
+    queryKey,
+    queryFn: fetchDownloadInfo,
+    enabled,
+    staleTime: 1000 * 60 * 50, // 50 minutos de cache para URL assinada (expira em 60 min)
   });
+
+  const previewUrl = downloadInfo?.downloadUrl || null;
+  const forceDownloadUrl = downloadInfo?.forceDownloadUrl || null;
+  const resolvedMimeType = downloadInfo?.mimeType || anexo.mimeType;
+
+  const handleDirectDownload = async () => {
+    if (!previewUrl && !forceDownloadUrl) return;
+    setDownloadError(null);
+    setIsDownloading(true);
+    try {
+      await downloadFileSafely({
+        url: previewUrl,
+        forceDownloadUrl,
+        filename: downloadInfo?.nomeArquivo || anexo.nomeArquivo,
+        mimeType: resolvedMimeType,
+      });
+    } catch {
+      setDownloadError('Não foi possível baixar a imagem. Tente novamente.');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
 
   return (
     <>
-      <div className="flex flex-col rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm overflow-hidden transition-colors w-full">
+      <div className="flex flex-col rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm overflow-hidden transition-colors w-full">
         {/* Barra superior de informações e ações */}
         <div className="flex items-center justify-between p-3 border-b border-slate-100 dark:border-slate-700/60 bg-slate-50/70 dark:bg-slate-800/70 text-xs">
-          <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-500 dark:bg-blue-950/30 dark:text-blue-400 flex items-center justify-center shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/30 dark:text-blue-400 flex items-center justify-center shrink-0">
               <ImageIcon className="w-4 h-4" />
             </div>
-            <div className="overflow-hidden">
-              <p className="font-bold text-slate-900 dark:text-white truncate" title={anexo.nomeArquivo}>
+            <div className="min-w-0">
+              <p
+                className="font-bold text-slate-900 dark:text-white truncate"
+                title={anexo.nomeArquivo}
+              >
                 {anexo.nomeArquivo}
               </p>
               <span className="text-slate-400 text-[11px] block">
@@ -67,19 +100,39 @@ export function AttachmentImagePreview({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0 ml-2">
-            {downloadUrl && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsLightboxOpen(true);
-                }}
-                className="px-2.5 py-1 text-[11px] font-bold bg-primary/10 hover:bg-primary/20 text-primary rounded-lg flex items-center gap-1.5 transition-colors"
-                title="Visualizar imagem em tela cheia"
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span>Tela Cheia</span>
-              </button>
+            {previewUrl && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleDirectDownload();
+                  }}
+                  disabled={isDownloading}
+                  className="px-2.5 py-1 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-700/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                  title="Baixar imagem"
+                >
+                  {isDownloading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span className="hidden sm:inline">Baixar</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsLightboxOpen(true);
+                  }}
+                  className="px-2.5 py-1 text-[11px] font-bold bg-primary/10 hover:bg-primary/20 text-primary rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="Visualizar imagem em tela cheia"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>Tela Cheia</span>
+                </button>
+              </>
             )}
 
             {canDelete && onDelete && (
@@ -89,8 +142,9 @@ export function AttachmentImagePreview({
                   e.stopPropagation();
                   onDelete();
                 }}
-                className="p-1.5 text-slate-400 hover:text-rose-500 transition-colors rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                className="p-1.5 text-slate-400 hover:text-rose-500 transition-colors rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
                 title="Excluir imagem"
+                aria-label={`Excluir imagem ${anexo.nomeArquivo}`}
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -98,27 +152,41 @@ export function AttachmentImagePreview({
           </div>
         </div>
 
+        {downloadError && (
+          <div className="px-3 py-2 bg-red-50 dark:bg-red-950/30 border-b border-red-200/80 dark:border-red-900/50 text-red-600 dark:text-red-400 text-[11px] font-semibold flex items-center gap-1.5">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>{downloadError}</span>
+          </div>
+        )}
+
         {/* Área de Preview da Imagem */}
         <div className="p-3 bg-slate-50/40 dark:bg-slate-900/40 flex items-center justify-center min-h-[160px] w-full">
           {isLoading ? (
-            <div className="h-44 w-full rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse flex flex-col items-center justify-center text-slate-400 gap-2">
-              <Loader2 className="w-6 h-6 animate-spin text-primary" />
-              <span className="text-xs font-semibold">Carregando visualização da imagem...</span>
+            /* Skeleton Loader refinado (sem texto genérico "Carregando...") */
+            <div className="h-44 w-full rounded-xl bg-slate-200/70 dark:bg-slate-800/80 animate-pulse flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-slate-300/70 dark:bg-slate-700/80" />
             </div>
-          ) : isError || !downloadUrl ? (
-            <div className="p-4 text-center text-amber-600 dark:text-amber-400 text-xs flex flex-col items-center gap-1">
-              <AlertCircle className="w-5 h-5 mb-1" />
-              <span>Não foi possível carregar a prévia da imagem.</span>
-              {downloadUrl && (
-                <a
-                  href={sanitizeSafeUrl(downloadUrl)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2 text-primary font-bold hover:underline flex items-center gap-1"
+          ) : isError || !previewUrl ? (
+            <div className="p-4 text-center text-amber-600 dark:text-amber-400 text-xs flex flex-col items-center gap-1.5">
+              <AlertCircle className="w-5 h-5" />
+              <span>Não foi possível exibir a prévia da imagem.</span>
+              {(forceDownloadUrl || previewUrl) && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleDirectDownload();
+                  }}
+                  disabled={isDownloading}
+                  className="mt-1 text-primary font-bold hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  Baixar arquivo
-                </a>
+                  {isDownloading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>Baixar arquivo</span>
+                </button>
               )}
             </div>
           ) : (
@@ -131,7 +199,7 @@ export function AttachmentImagePreview({
               title="Clique para ampliar em tela cheia"
             >
               <img
-                src={downloadUrl}
+                src={previewUrl}
                 alt={anexo.nomeArquivo}
                 className="max-h-64 max-w-full w-auto object-contain rounded-lg transition-transform duration-200 group-hover:scale-[1.01]"
                 loading="lazy"
@@ -142,7 +210,7 @@ export function AttachmentImagePreview({
                   e.stopPropagation();
                   setIsLightboxOpen(true);
                 }}
-                className="absolute bottom-3 right-3 px-3 py-1.5 bg-slate-900/80 hover:bg-slate-900 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm shadow-md"
+                className="absolute bottom-3 right-3 px-3 py-1.5 bg-slate-900/80 hover:bg-slate-900 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm shadow-md cursor-pointer"
                 title="Abrir em tela cheia"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
@@ -153,12 +221,14 @@ export function AttachmentImagePreview({
         </div>
       </div>
 
-      {/* Lightbox Modal de Tela Cheia */}
+      {/* Lightbox Modal de Tela Cheia com Download Real Multiplataforma */}
       <ImageLightboxModal
         isOpen={isLightboxOpen}
         onClose={() => setIsLightboxOpen(false)}
-        imageUrl={downloadUrl || null}
-        fileName={anexo.nomeArquivo}
+        imageUrl={previewUrl}
+        forceDownloadUrl={forceDownloadUrl}
+        fileName={downloadInfo?.nomeArquivo || anexo.nomeArquivo}
+        mimeType={resolvedMimeType}
       />
     </>
   );

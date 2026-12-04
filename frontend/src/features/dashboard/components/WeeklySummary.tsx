@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useClassEvents } from '../../class-admin/hooks/useClassEvents';
 import { useAuth } from '../../auth/contexts/AuthContext';
 import { EventCheckbox } from '../../calendar/components/EventCheckbox';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Clock } from 'lucide-react';
+import type { EventDTO } from '@shared/types';
 
 /**
  * Calcula os próximos 5 dias letivos (dias úteis: segunda a sexta) a partir de uma data de referência.
@@ -36,12 +37,18 @@ function formatDateKey(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-function getEventLocalDateStr(dataHoraLimite: string): string {
-  const d = new Date(dataHoraLimite);
+function getEventLocalDateStr(isoDate: string): string {
+  const d = new Date(isoDate);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+interface SummaryEventEntry {
+  event: EventDTO;
+  showInProgressBadge: boolean;
+  dueDayMonth: string;
 }
 
 export function WeeklySummary() {
@@ -51,39 +58,54 @@ export function WeeklySummary() {
   const limit = 5;
 
   // Cálculo rigoroso dos próximos 5 dias letivos
-  const { startDate, endDate, schoolDayKeys } = useMemo(() => {
-    const days = getNextFiveSchoolDays();
-    const firstDay = days[0];
-    const lastDay = days[days.length - 1];
+  const { startDate, endDate, schoolDayKeys, firstDayEndMs, lastDayEndMs, todayDateKey } =
+    useMemo(() => {
+      const now = new Date();
+      const days = getNextFiveSchoolDays(now);
+      const firstDay = days[0];
+      const lastDay = days[days.length - 1];
 
-    const start = new Date(
-      firstDay.getFullYear(),
-      firstDay.getMonth(),
-      firstDay.getDate(),
-      0,
-      0,
-      0,
-      0
-    ).toISOString();
+      const start = new Date(
+        firstDay.getFullYear(),
+        firstDay.getMonth(),
+        firstDay.getDate(),
+        0,
+        0,
+        0,
+        0
+      ).toISOString();
 
-    const end = new Date(
-      lastDay.getFullYear(),
-      lastDay.getMonth(),
-      lastDay.getDate(),
-      23,
-      59,
-      59,
-      999
-    ).toISOString();
+      const firstEnd = new Date(
+        firstDay.getFullYear(),
+        firstDay.getMonth(),
+        firstDay.getDate(),
+        23,
+        59,
+        59,
+        999
+      ).getTime();
 
-    const keys = new Set(days.map(formatDateKey));
+      const lastEndDate = new Date(
+        lastDay.getFullYear(),
+        lastDay.getMonth(),
+        lastDay.getDate(),
+        23,
+        59,
+        59,
+        999
+      );
 
-    return {
-      startDate: start,
-      endDate: end,
-      schoolDayKeys: keys,
-    };
-  }, []);
+      const keys = new Set(days.map(formatDateKey));
+
+      return {
+        startDate: start,
+        endDate: lastEndDate.toISOString(),
+        schoolDayKeys: keys,
+        firstDayEndMs: firstEnd,
+        lastDayEndMs: lastEndDate.getTime(),
+        todayDateKey: formatDateKey(now),
+      };
+    }, []);
 
   const { data: response, isLoading } = useClassEvents(startDate, endDate);
 
@@ -125,24 +147,91 @@ export function WeeklySummary() {
     };
   };
 
-  // Filtra eventos garantindo que sua data local pertença exclusivamente ao conjunto dos 5 dias letivos calculados
-  const filteredEvents = useMemo(() => {
+  /**
+   * Exibe, sem duplicação:
+   * 1. Eventos cuja entrega (`dataHoraLimite`) cai nos próximos 5 dias letivos;
+   * 2. Eventos já passados (`dataReferencia <= fimDoPrimeiroDia`) que ainda estão abertos
+   *    com entrega futura além dos 5 dias (`dataHoraLimite > fimDos5Dias` e `!concluida`).
+   */
+  const filteredEvents = useMemo<SummaryEventEntry[]>(() => {
     const rawEvents = response?.data || [];
     const userSubgrupo = user?.subgrupoTurma || 'GERAL';
+    const seenIds = new Set<string>();
+    const result: SummaryEventEntry[] = [];
 
-    return rawEvents.filter((event) => {
-      const eventDateKey = getEventLocalDateStr(event.dataHoraLimite);
-      if (!schoolDayKeys.has(eventDateKey)) return false;
+    for (const event of rawEvents) {
+      if (seenIds.has(event.id)) continue;
 
       if (userSubgrupo === 'TURMA_A') {
-        return !event.grupoDestinatario || event.grupoDestinatario === 'TODOS' || event.grupoDestinatario === 'TURMA_A';
+        if (
+          event.grupoDestinatario &&
+          event.grupoDestinatario !== 'TODOS' &&
+          event.grupoDestinatario !== 'TURMA_A'
+        ) {
+          continue;
+        }
+      } else if (userSubgrupo === 'TURMA_B') {
+        if (
+          event.grupoDestinatario &&
+          event.grupoDestinatario !== 'TODOS' &&
+          event.grupoDestinatario !== 'TURMA_B'
+        ) {
+          continue;
+        }
       }
-      if (userSubgrupo === 'TURMA_B') {
-        return !event.grupoDestinatario || event.grupoDestinatario === 'TODOS' || event.grupoDestinatario === 'TURMA_B';
+
+      const dueDateObj = new Date(event.dataHoraLimite);
+      const dueDateKey = getEventLocalDateStr(event.dataHoraLimite);
+      const isDueInSchoolDays = schoolDayKeys.has(dueDateKey);
+
+      const refDateObj = event.dataReferencia ? new Date(event.dataReferencia) : null;
+      const refDateKey = event.dataReferencia
+        ? getEventLocalDateStr(event.dataReferencia)
+        : null;
+
+      const isInProgressBeyondWindow = Boolean(
+        refDateObj &&
+          !Number.isNaN(refDateObj.getTime()) &&
+          refDateObj.getTime() <= firstDayEndMs &&
+          dueDateObj.getTime() > lastDayEndMs &&
+          !event.concluida
+      );
+
+      if (!isDueInSchoolDays && !isInProgressBeyondWindow) {
+        continue;
       }
-      return true;
-    });
-  }, [response?.data, schoolDayKeys, user?.subgrupoTurma]);
+
+      const isPassedTodayWithFutureDue = Boolean(
+        refDateKey &&
+          refDateKey === todayDateKey &&
+          dueDateKey !== todayDateKey &&
+          !event.concluida
+      );
+
+      seenIds.add(event.id);
+      result.push({
+        event,
+        showInProgressBadge: isInProgressBeyondWindow || isPassedTodayWithFutureDue,
+        dueDayMonth: dueDateObj.toLocaleDateString('pt-BR', {
+          day: '2-digit',
+          month: '2-digit',
+        }),
+      });
+    }
+
+    return result.sort(
+      (a, b) =>
+        new Date(a.event.dataHoraLimite).getTime() -
+        new Date(b.event.dataHoraLimite).getTime()
+    );
+  }, [
+    response?.data,
+    schoolDayKeys,
+    firstDayEndMs,
+    lastDayEndMs,
+    todayDateKey,
+    user?.subgrupoTurma,
+  ]);
 
   const total = filteredEvents.length;
   const totalPages = Math.ceil(total / limit) || 1;
@@ -186,7 +275,7 @@ export function WeeklySummary() {
             Nenhum evento letivo para os próximos 5 dias úteis.
           </div>
         ) : (
-          paginatedEvents.map((event) => {
+          paginatedEvents.map(({ event, showInProgressBadge, dueDayMonth }) => {
             const styles = getEventStyles(event.categoria);
             const dateObj = new Date(event.dataHoraLimite);
             const dayStr = dateObj.getDate().toString().padStart(2, '0');
@@ -227,6 +316,12 @@ export function WeeklySummary() {
                     >
                       {event.categoria}
                     </span>
+                    {showInProgressBadge && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80">
+                        <Clock className="w-3 h-3 shrink-0" />
+                        <span>Em andamento · Entrega {dueDayMonth}</span>
+                      </span>
+                    )}
                     {event.grupoDestinatario === 'TURMA_A' && (
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 border border-blue-200/60 dark:border-blue-900/40">
                         Turma A
@@ -257,9 +352,7 @@ export function WeeklySummary() {
                     {event.materia}
                   </h4>
                   <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
-                    {event.descricao || (
-                      <span className="italic">Sem descrição</span>
-                    )}
+                    {event.descricao || <span className="italic">Sem descrição</span>}
                   </p>
                 </div>
 
@@ -276,23 +369,24 @@ export function WeeklySummary() {
       {totalPages > 1 && !isLoading && (
         <div className="flex justify-between items-center pt-2">
           <button
+            type="button"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={currentPage === 1}
-            className="px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 disabled:cursor-not-allowed hover:text-slate-900 dark:hover:text-white transition-colors"
+            className="px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 disabled:cursor-not-allowed hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
           >
             &larr; Anterior
           </button>
 
           <span className="text-xs font-bold text-slate-500">
-            Página{' '}
-            <span className="text-slate-900 dark:text-white">{currentPage}</span> de{' '}
+            Página <span className="text-slate-900 dark:text-white">{currentPage}</span> de{' '}
             {totalPages}
           </span>
 
           <button
+            type="button"
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={currentPage === totalPages}
-            className="px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 disabled:cursor-not-allowed hover:text-slate-900 dark:hover:text-white transition-colors"
+            className="px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 disabled:cursor-not-allowed hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
           >
             Próxima &rarr;
           </button>

@@ -11,8 +11,10 @@ import {
   createNoticeSchema,
   updateNoticeSchema,
   noticeIdParamSchema,
+  noticeAttachmentParamSchema,
   noticePaginationQuerySchema,
 } from '@shared/schemas/noticeSchema';
+import { attachmentDownloadQuerySchema } from '@shared/schemas/attachmentSchema';
 
 const noticeRoutes = new Hono<{ Variables: Variables }>();
 
@@ -50,7 +52,7 @@ noticeRoutes.put(
   NoticeController.update
 );
 
-// POST /api/avisos/:id/imagem - Upload de imagem de destaque (apenas ADMIN)
+// POST /api/avisos/:id/imagem - Upload legado de imagem de destaque (apenas ADMIN, mantido para zero downtime)
 noticeRoutes.post(
   '/:id/imagem',
   requireRole(['ADMIN']),
@@ -58,12 +60,36 @@ noticeRoutes.post(
   NoticeController.uploadImage
 );
 
-// DELETE /api/avisos/:id/imagem - Remoção de imagem de destaque (apenas ADMIN)
+// DELETE /api/avisos/:id/imagem - Remoção legada de imagem de destaque (apenas ADMIN, mantida para zero downtime)
 noticeRoutes.delete(
   '/:id/imagem',
   requireRole(['ADMIN']),
   validateParam(noticeIdParamSchema),
   NoticeController.removeImage
+);
+
+// POST /api/avisos/:id/anexos - Upload de anexo físico do aviso (apenas ADMIN)
+noticeRoutes.post(
+  '/:id/anexos',
+  requireRole(['ADMIN']),
+  validateParam(noticeIdParamSchema),
+  NoticeController.uploadAttachment
+);
+
+// DELETE /api/avisos/:id/anexos/:anexoId - Remoção de anexo individual do aviso (apenas ADMIN)
+noticeRoutes.delete(
+  '/:id/anexos/:anexoId',
+  requireRole(['ADMIN']),
+  validateParam(noticeAttachmentParamSchema),
+  NoticeController.deleteAttachment
+);
+
+// GET /api/avisos/:id/anexos/:anexoId/download - Download / visualização segura de anexo (qualquer usuário autenticado)
+noticeRoutes.get(
+  '/:id/anexos/:anexoId/download',
+  validateParam(noticeAttachmentParamSchema),
+  validateQuery(attachmentDownloadQuerySchema),
+  NoticeController.getAttachmentDownloadUrl
 );
 
 // DELETE /api/avisos/:id - Exclusão de aviso (apenas ADMIN)

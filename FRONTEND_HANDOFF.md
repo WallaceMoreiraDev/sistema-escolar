@@ -2,6 +2,66 @@
 
 > Este documento serve como ponte de comunicação oficial entre o time de Backend (IA/Dev) e o time de Frontend (IA/Dev). Todas as ações que o Frontend precisar tomar devido a alterações de API, banco ou regras de negócio devem ser registradas aqui em formato estrito de checklist.
 
+## 🟢 Concluído: Fase 1 (Etapa 2) — SSOT de Anexos (14 Formatos + Magic Bytes), Múltiplos Anexos no Mural, Download Multiplataforma, `dataReferencia` em Eventos e Cron de Auto-Expurgo
+
+**Data/Contexto:** Expansão segura de anexos (14 formatos oficiais com validação binária de Magic Bytes), unificação de múltiplos anexos no Mural Geral (`avisos_gerais_anexos`), suporte a download real multiplataforma (`Content-Disposition: attachment` vs `inline`), campo opcional `dataReferencia` nos eventos de turma (com interseção de intervalo na consulta por período) e ativação do Cron Trigger diário no Cloudflare Worker para expurgo multi-bucket.
+
+### 1. Constantes SSOT de Anexos (`@shared/constants/attachments` / `@shared/constants`)
+- `MAX_ATTACHMENT_BYTES`: `5242880` (5 MB individual e cumulativo por evento e por aviso).
+- `ALLOWED_ATTACHMENT_MIME_TYPES`: 14 MIME types oficiais (imagens JPEG/PNG/WEBP, PDF, Word `.docx`/`.doc`, PowerPoint `.pptx`/`.ppt`, Excel/CSV `.xlsx`/`.xls`/`.csv`, Texto `.txt`, Compactados `.zip`).
+- `ALLOWED_ATTACHMENT_EXTENSIONS_BY_MIME` e `ALLOWED_ATTACHMENT_EXTENSIONS`.
+- `INLINE_SAFE_ATTACHMENT_MIME_TYPES`: apenas `image/jpeg`, `image/png`, `image/webp` e `application/pdf`.
+- `ATTACHMENT_ACCEPT_ATTRIBUTE`: string pronta para `<input type="file" accept={ATTACHMENT_ACCEPT_ATTRIBUTE} />`.
+- Helpers: `isAllowedAttachmentMimeType`, `getFileExtension`, `isExtensionCompatibleWithMime`, `isInlineSafeAttachmentMimeType`.
+- **Segurança Backend (`fileSecurity.ts`):** Validação de Magic Bytes no `ArrayBuffer` e sanitização de nome de arquivo ativas em todos os uploads (rejeita `.svg`, `.html`, `.js`, executáveis e binários disfarçados com `400 VALIDATION_ERROR`).
+
+### 2. Novos Campos em DTOs e Schemas Compartilhados (`/shared`)
+1. **`EventDTO`, `CreateEventPayload`, `UpdateEventPayload` (`@shared/types/event.types`):**
+   - Novo campo `dataReferencia?: string | null` (ISO 8601 UTC; API sempre retorna `string | null`).
+   - Em `createEventSchema` e `updateEventSchema` (`@shared/schemas/eventSchema`): `dataReferencia` opcional/nullable com validação temporal `dataReferencia <= dataHoraLimite`.
+   - Em `GET /api/turmas/eventos`: retorna eventos cuja `data_hora_limite` está entre `startDate` e `endDate` **OU** cujo intervalo `[data_referencia, data_hora_limite]` intersecta `[startDate, endDate]`.
+2. **`NoticeDTO` e `NoticeAttachmentDTO` (`@shared/types/notice.types`):**
+   - Novo campo `anexos: NoticeAttachmentDTO[]` (`id`, `avisoId`, `nomeArquivo`, `storagePath`, `tamanhoBytes`, `mimeType`, `downloadUrl?`, `createdAt`) ordenados por `createdAt ASC`.
+   - Mantido `imagemUrl?: string | null` e rotas legadas (`/api/avisos/:id/imagem`) para zero downtime durante a transição.
+3. **`AttachmentDownloadResponseDTO` (`@shared/types/api.types`) e `attachmentDownloadQuerySchema` (`@shared/schemas/attachmentSchema`):**
+   - Query param opcional: `?disposition=inline|attachment` (padrão `inline`).
+   - Novo formato de retorno em `data`:
+     ```json
+     {
+       "downloadUrl": "https://...signed...",
+       "forceDownloadUrl": "https://...signed...&download=arquivo.pdf",
+       "nomeArquivo": "arquivo.pdf",
+       "mimeType": "application/pdf"
+     }
+     ```
+   - **Regra de segurança:** Apenas imagens (`image/jpeg`, `image/png`, `image/webp`) e PDF (`application/pdf`) usam `inline` em `downloadUrl`; todos os outros tipos (Office, TXT, CSV, ZIP) forçam `Content-Disposition: attachment` em ambos os links.
+
+### 3. Novas Rotas e Rotas Atualizadas
+- `POST /api/avisos/:id/anexos` (`ADMIN`, `multipart/form-data`, campo `file` ou `anexo`, cota cumulativa de 5 MB por aviso) -> retorna `201` com `ApiResponse<NoticeAttachmentDTO>`.
+- `DELETE /api/avisos/:id/anexos/:anexoId` (`ADMIN`) -> remove do bucket `mural-anexos` e do banco (e limpa colunas legadas `imagem_url`/`imagem_storage_path` caso coincidam).
+- `GET /api/avisos/:id/anexos/:anexoId/download?disposition=inline|attachment` (qualquer usuário autenticado) -> retorna `200` com `ApiResponse<AttachmentDownloadResponseDTO>` (validade 1h).
+- `GET /api/turmas/eventos/:id/anexos/:anexoId/download?disposition=inline|attachment` (membro da turma ou `ADMIN`) -> atualizado para retornar `ApiResponse<AttachmentDownloadResponseDTO>`.
+- `POST /api/admin/manutencao/expurgar-anexos` (`ADMIN`) -> atualizado para usar a RPC multi-bucket `expurgar_anexos_sistema()`.
+
+### 4. Nota Operacional de Deploy (Cloudflare Workers Cron Trigger)
+- O Cron Trigger diário (`0 6 * * *` — 06:00 UTC / 03:00 BRT) foi configurado em `backend/wrangler.toml` e implementado no handler `scheduled` em `backend/src/index.ts`.
+- **Ação obrigatória no deploy em produção:** configurar o segredo `SUPABASE_SERVICE_ROLE_KEY` no Cloudflare Workers via:
+  ```bash
+  npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+  ```
+  Sem essa variável, o Worker sobe normalmente, mas o Cron Trigger registrará aviso estruturado e pulará o expurgo automático até que o secret seja configurado.
+
+---
+
+### Checklist para o Frontend (Ações Recomendadas para a Frontend AI):
+- [x] Substituir listas hardcoded de MIME types/extensões no Frontend pelas constantes SSOT de `@shared/constants/attachments` (`MAX_ATTACHMENT_BYTES`, `ATTACHMENT_ACCEPT_ATTRIBUTE`, `isExtensionCompatibleWithMime`, `isInlineSafeAttachmentMimeType`).
+- [x] Atualizar o helper de download (`downloadHelper.ts` / `eventApi.ts`) para consumir o novo contrato `AttachmentDownloadResponseDTO` (`downloadUrl`, `forceDownloadUrl`, `nomeArquivo`, `mimeType`) e query `?disposition=inline|attachment`, usando `forceDownloadUrl` nos botões de "Baixar" para garantir download real multiplataforma (inclusive iOS/Android).
+- [x] No formulário e visualização de Eventos (`EventForm.tsx`, `EventModal.tsx`, `CalendarPage.tsx`, `mockEvents.ts`), adicionar suporte ao campo opcional `dataReferencia` (data de início/referência <= data limite) e exibir a faixa/referência quando preenchida.
+- [x] No Mural Geral (`NoticeFormModal.tsx`, `NoticeModal.tsx`, `MuralPage.tsx`, `MuralManagementSection.tsx`, `noticeApi.ts`), implementar upload, listagem, visualização/download e exclusão de múltiplos anexos consumindo `POST/DELETE /api/avisos/:id/anexos` e `GET /api/avisos/:id/anexos/:anexoId/download` (lendo `notice.anexos`, mantendo fallback visual para `notice.imagemUrl` se necessário).
+- [x] Garantir renderização de ícones profissionais (Lucide React) para todos os 14 formatos suportados (imagens, PDF, Word, PowerPoint, Excel/CSV, TXT, ZIP).
+
+---
+
 ## 🟢 Concluído: Checklist de Tarefas e Subgrupos de Turma (A/B)
 
 **Data/Contexto:** Implementação do sistema de checklist individual de tarefas para alunos e divisão da turma em subgrupos (`GERAL`, `TURMA_A`, `TURMA_B`). Permite que alunos alternem o status de conclusão de cada tarefa de forma idempotente e que líderes/administradores direcionem eventos e atividades para a turma toda ou para um subgrupo específico.

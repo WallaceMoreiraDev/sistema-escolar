@@ -1,6 +1,7 @@
 import {
   ApiResponse,
   ApiErrorResponse,
+  AttachmentDownloadResponseDTO,
   EventDTO,
   EventAttachmentDTO,
   CreateEventPayload,
@@ -282,20 +283,25 @@ export const eventApi = {
 
   /**
    * Obtém a URL assinada temporária para download/visualização segura do anexo.
-   * Rota: GET /api/turmas/eventos/:id/anexos/:anexoId/download
+   * Rota: GET /api/turmas/eventos/:id/anexos/:anexoId/download?disposition=inline|attachment
    */
   async getAttachmentDownloadUrl(
     token: string,
     eventId: string,
-    anexoId: string
-  ): Promise<ApiResponse<{ downloadUrl: string }>> {
+    anexoId: string,
+    disposition?: 'inline' | 'attachment'
+  ): Promise<ApiResponse<AttachmentDownloadResponseDTO>> {
     attachmentParamSchema.parse({ id: eventId, anexoId });
 
-    const res = await fetch(`${API_URL}/api/turmas/eventos/${eventId}/anexos/${anexoId}/download`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
+    const query = disposition ? `?disposition=${encodeURIComponent(disposition)}` : '';
+    const res = await fetch(
+      `${API_URL}/api/turmas/eventos/${eventId}/anexos/${anexoId}/download${query}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
 
     if (!res.ok) {
       const errorData = (await res.json().catch(() => null)) as ApiErrorResponse | null;
@@ -307,7 +313,7 @@ export const eventApi = {
       );
     }
 
-    return (await res.json()) as ApiResponse<{ downloadUrl: string }>;
+    return (await res.json()) as ApiResponse<AttachmentDownloadResponseDTO>;
   },
 
   /**

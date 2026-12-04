@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/contexts/AuthContext';
 import { eventApi } from '../api/eventApi';
 import {
@@ -36,6 +36,7 @@ export function useAdminClassEvents(
       return eventApi.listAdminEvents(token, { page, limit, turmaId });
     },
     enabled: !!token && hasClassAccess,
+    placeholderData: keepPreviousData,
     staleTime: 1000 * 60 * 2, // 2 minutos de cache
   });
 }

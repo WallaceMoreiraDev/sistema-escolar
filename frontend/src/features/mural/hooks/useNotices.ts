@@ -1,7 +1,8 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/contexts/AuthContext';
 import { noticeApi } from '../api/noticeApi';
 import { CreateNoticePayload, UpdateNoticePayload } from '@shared/types';
+import { ApiError } from '@/utils/apiError';
 
 /**
  * Hook para listagem paginada de avisos gerais do mural (5 itens por página).
@@ -14,6 +15,7 @@ export function useNotices(page: number = 1) {
     queryKey: ['notices', page],
     queryFn: () => noticeApi.getNotices(token!, page),
     enabled: !!token,
+    placeholderData: keepPreviousData,
     staleTime: 1000 * 60 * 2, // 2 minutos de cache
   });
 }
@@ -107,6 +109,52 @@ export function useRemoveNoticeImage() {
     onSuccess: (_data, id) => {
       queryClient.invalidateQueries({ queryKey: ['notices'] });
       queryClient.invalidateQueries({ queryKey: ['notice', id] });
+    },
+  });
+}
+
+/**
+ * Hook de mutação para realizar upload de anexo físico de um aviso geral (ADMIN).
+ * Rota: POST /api/avisos/:id/anexos
+ */
+export function useUploadNoticeAttachment() {
+  const queryClient = useQueryClient();
+  const { session } = useAuth();
+  const token = session?.access_token;
+
+  return useMutation({
+    mutationFn: ({ noticeId, file }: { noticeId: string; file: File }) => {
+      if (!token) {
+        throw new ApiError('UNAUTHORIZED', 401, undefined, 'Usuário não autenticado.');
+      }
+      return noticeApi.uploadNoticeAttachment(token, noticeId, file);
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['notices'] });
+      queryClient.invalidateQueries({ queryKey: ['notice', variables.noticeId] });
+    },
+  });
+}
+
+/**
+ * Hook de mutação para excluir um anexo físico de um aviso geral (ADMIN).
+ * Rota: DELETE /api/avisos/:id/anexos/:anexoId
+ */
+export function useDeleteNoticeAttachment() {
+  const queryClient = useQueryClient();
+  const { session } = useAuth();
+  const token = session?.access_token;
+
+  return useMutation({
+    mutationFn: ({ noticeId, anexoId }: { noticeId: string; anexoId: string }) => {
+      if (!token) {
+        throw new ApiError('UNAUTHORIZED', 401, undefined, 'Usuário não autenticado.');
+      }
+      return noticeApi.deleteNoticeAttachment(token, noticeId, anexoId);
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['notices'] });
+      queryClient.invalidateQueries({ queryKey: ['notice', variables.noticeId] });
     },
   });
 }

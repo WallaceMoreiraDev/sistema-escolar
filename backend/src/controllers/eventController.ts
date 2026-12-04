@@ -10,6 +10,7 @@ import {
 } from '../dtos/eventDto';
 import {
   ApiResponse,
+  AttachmentDownloadResponseDTO,
   EventDTO,
   EventAttachmentDTO,
   CreateEventPayload,
@@ -21,7 +22,10 @@ import {
   EventIdParam,
   AttachmentParam,
 } from '@shared/schemas/eventSchema';
+import { AttachmentDownloadQuery } from '@shared/schemas/attachmentSchema';
 import { ClassIdQuery } from '@shared/schemas/linkSchema';
+import { isExtensionCompatibleWithMime } from '@shared/constants/attachments';
+import { assertSafeMultipartContentLength } from '../utils/fileSecurity';
 import { AppError } from '../utils/AppError';
 
 export class EventController {
@@ -161,7 +165,7 @@ export class EventController {
 
   /**
    * DELETE /api/turmas/eventos/:id
-   * Exclui um evento da turma e seus anexos físicos.
+   * Exclui permanentemente um evento da turma e seus anexos no Storage.
    */
   static async delete(c: Context) {
     const supabase = c.get('supabase');
@@ -209,7 +213,7 @@ export class EventController {
 
   /**
    * POST /api/turmas/eventos/:id/anexos
-   * Upload de anexo físico via multipart/form-data (máx 5 MB por arquivo e cumulativo).
+   * Upload de anexo físico via multipart/form-data (máx 5 MB individual e cumulativo).
    */
   static async uploadAttachment(c: Context) {
     const supabase = c.get('supabase');
@@ -217,10 +221,7 @@ export class EventController {
     const { id } = c.get('validParams') as EventIdParam;
 
     // 1. Checagem prévia do cabeçalho Content-Length antes de ler o corpo na RAM (Prevenção contra OOM)
-    const contentLength = Number(c.req.header('content-length'));
-    if (contentLength && contentLength > 5 * 1024 * 1024 + 20480) { // 5 MB + margem multipart
-      throw new AppError('VALIDATION_ERROR', 400, 'O payload excede o limite máximo permitido de 5 MB.');
-    }
+    assertSafeMultipartContentLength(c.req.header('content-length'));
 
     const formData = await c.req.formData();
     const file = formData.get('file') || formData.get('anexo');
@@ -233,19 +234,13 @@ export class EventController {
       );
     }
 
-    // 2. Validação da extensão do arquivo contra o MIME type permitido (Prevenção contra Spoofing)
-    const allowedExtensions: Record<string, string[]> = {
-      'application/pdf': ['.pdf'],
-      'image/jpeg': ['.jpg', '.jpeg'],
-      'image/png': ['.png'],
-      'image/webp': ['.webp'],
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
-      'application/vnd.ms-excel': ['.xls'],
-      'text/csv': ['.csv'],
-    };
-    const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
-    if (!allowedExtensions[file.type] || !allowedExtensions[file.type].includes(ext)) {
-      throw new AppError('VALIDATION_ERROR', 400, 'Extensão de arquivo incompatível com o tipo de conteúdo.');
+    // 2. Pré-validação rápida de MIME e extensão antes de alocar o ArrayBuffer em memória
+    if (!isExtensionCompatibleWithMime(file.name, file.type)) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'Extensão de arquivo incompatível com o tipo de conteúdo declarado.'
+      );
     }
 
     const eventRepo = new EventRepository(supabase);
@@ -297,24 +292,28 @@ export class EventController {
 
   /**
    * GET /api/turmas/eventos/:id/anexos/:anexoId/download
-   * Gera uma URL assinada temporária (1h) para download/visualização segura do anexo.
+   * Gera URLs assinadas temporárias (1h) para visualização inline e download forçado do anexo.
    */
   static async getAttachmentDownloadUrl(c: Context) {
     const supabase = c.get('supabase');
     const user = c.get('user');
     const { id, anexoId } = c.get('validParams') as AttachmentParam;
+    const query = (c.get('validQuery') as AttachmentDownloadQuery) || { disposition: 'inline' };
 
     const eventRepo = new EventRepository(supabase);
     const userRepo = new UserRepository(supabase);
     const service = new EventService(eventRepo, userRepo);
 
-    const { downloadUrl } = await service.getAttachmentDownloadUrl(user.id, id, anexoId);
+    const downloadData = await service.getAttachmentDownloadUrl(
+      user.id,
+      id,
+      anexoId,
+      query.disposition
+    );
 
-    const response: ApiResponse<{ downloadUrl: string }> = {
+    const response: ApiResponse<AttachmentDownloadResponseDTO> = {
       success: true,
-      data: {
-        downloadUrl,
-      },
+      data: downloadData,
     };
 
     return c.json(response, 200);

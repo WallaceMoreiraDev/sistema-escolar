@@ -99,6 +99,10 @@ type FilterStatus = 'ALL' | 'PENDING' | 'COMPLETED';
 
 interface CalendarEventDisplay {
   id: string;
+  renderKey: string;
+  isReferenceMarker: boolean;
+  dueDayMonth: string;
+  dueTime: string;
   title: string;
   description: string;
   concluida?: boolean;
@@ -360,6 +364,66 @@ export function CalendarPage() {
   const activeFilterCount =
     (typeFilter !== 'TUDO' ? 1 : 0) + (statusFilter !== 'ALL' ? 1 : 0);
 
+  /**
+   * Mapeia os eventos visíveis de uma data local (`YYYY-MM-DD`) aplicando a regra de no máximo 2 aparições:
+   * - No dia de entrega (`dataHoraLimite`): exibe o card principal normal (`key = ${ev.id}-due`).
+   * - No dia de referência (`dataReferencia`), apenas quando diferente do dia de entrega:
+   *   exibe marcador discreto "Passada · Entrega DD/MM" (`key = ${ev.id}-ref`).
+   * - Quando `dataReferencia` é nula ou cai no mesmo dia da entrega: renderiza apenas 1 vez.
+   */
+  const buildEventsForDate = (dateStr: string): CalendarEventDisplay[] => {
+    const items: CalendarEventDisplay[] = [];
+
+    for (const ev of realEvents) {
+      if (!isEventVisible(ev)) continue;
+
+      const dueDateObj = new Date(ev.dataHoraLimite);
+      const dueDateStr = getEventLocalDateStr(ev.dataHoraLimite);
+      const refDateStr = ev.dataReferencia ? getEventLocalDateStr(ev.dataReferencia) : null;
+      const hasDistinctRef = Boolean(refDateStr && refDateStr !== dueDateStr);
+
+      const dueDayMonth = dueDateObj.toLocaleDateString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+      });
+      const dueTime = dueDateObj.toLocaleTimeString('pt-BR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+      if (dueDateStr === dateStr) {
+        items.push({
+          id: ev.id,
+          renderKey: `${ev.id}-due`,
+          isReferenceMarker: false,
+          dueDayMonth,
+          dueTime,
+          title: ev.materia,
+          description: ev.descricao || '',
+          concluida: ev.concluida,
+          grupoDestinatario: ev.grupoDestinatario,
+          ...getCalendarEventStyles(ev.categoria),
+        });
+      } else if (hasDistinctRef && refDateStr === dateStr) {
+        items.push({
+          id: ev.id,
+          renderKey: `${ev.id}-ref`,
+          isReferenceMarker: true,
+          dueDayMonth,
+          dueTime,
+          title: ev.materia,
+          description: ev.descricao || '',
+          concluida: ev.concluida,
+          grupoDestinatario: ev.grupoDestinatario,
+          ...getCalendarEventStyles(ev.categoria),
+        });
+      }
+    }
+
+    // Prioriza entregas principais antes dos lembretes discretos de "Passada em"
+    return items.sort((a, b) => Number(a.isReferenceMarker) - Number(b.isReferenceMarker));
+  };
+
   // GERAÇÃO DO RESUMO (Próximos 5 Dias a partir de Hoje)
   const summaryDays = Array.from({ length: 5 }, (_, i) => {
     const d = new Date(today);
@@ -379,19 +443,7 @@ export function CalendarPage() {
       'Sábado',
     ];
 
-    // Filtra eventos reais que caem exatamente neste dia e atendem aos critérios de visibilidade
-    const dayEvents = realEvents
-      .filter(
-        (ev) => getEventLocalDateStr(ev.dataHoraLimite) === dateStr && isEventVisible(ev)
-      )
-      .map((ev) => ({
-        id: ev.id,
-        title: ev.materia,
-        description: ev.descricao || '',
-        concluida: ev.concluida,
-        grupoDestinatario: ev.grupoDestinatario,
-        ...getCalendarEventStyles(ev.categoria),
-      }));
+    const dayEvents = buildEventsForDate(dateStr);
 
     return {
       date: d.toISOString(),
@@ -414,18 +466,7 @@ export function CalendarPage() {
     const currentDayStr = day.toString().padStart(2, '0');
     const dateStr = `${year}-${currentMonthStr}-${currentDayStr}`;
 
-    const dayEvents = realEvents
-      .filter(
-        (ev) => getEventLocalDateStr(ev.dataHoraLimite) === dateStr && isEventVisible(ev)
-      )
-      .map((ev) => ({
-        id: ev.id,
-        title: ev.materia,
-        description: ev.descricao || '',
-        concluida: ev.concluida,
-        grupoDestinatario: ev.grupoDestinatario,
-        ...getCalendarEventStyles(ev.categoria),
-      }));
+    const dayEvents = buildEventsForDate(dateStr);
 
     const isToday =
       year === today.getFullYear() &&
@@ -463,18 +504,7 @@ export function CalendarPage() {
       'Domingo',
     ];
 
-    const dayEvents = realEvents
-      .filter(
-        (ev) => getEventLocalDateStr(ev.dataHoraLimite) === dateStr && isEventVisible(ev)
-      )
-      .map((ev) => ({
-        id: ev.id,
-        title: ev.materia,
-        description: ev.descricao || '',
-        concluida: ev.concluida,
-        grupoDestinatario: ev.grupoDestinatario,
-        ...getCalendarEventStyles(ev.categoria),
-      }));
+    const dayEvents = buildEventsForDate(dateStr);
 
     const isToday =
       d.getFullYear() === today.getFullYear() &&
@@ -934,22 +964,33 @@ export function CalendarPage() {
                       {day.events.length > 0 ? (
                         day.events.map((event) => (
                           <div
-                            key={event.id}
+                            key={event.renderKey}
                             onClick={(e) => {
                               e.stopPropagation();
                               navigate(`evento/${event.id}`);
                             }}
-                            className={`p-4 rounded-2xl border-l-4 cursor-pointer hover:scale-[1.02] active:scale-[0.98] transition-all shadow-sm glass-card ${event.borderClass} ${event.bgClass} ${
-                              event.concluida ? 'opacity-55 hover:opacity-80' : ''
-                            }`}
+                            className={`p-4 rounded-2xl cursor-pointer hover:scale-[1.02] active:scale-[0.98] transition-all shadow-sm ${
+                              event.isReferenceMarker
+                                ? 'border border-dashed border-slate-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/50 hover:border-primary/40'
+                                : `border-l-4 glass-card ${event.borderClass} ${event.bgClass}`
+                            } ${event.concluida ? 'opacity-55 hover:opacity-80' : ''}`}
                           >
                             <div className="flex items-center justify-between gap-2 mb-2">
-                              <div className="flex items-center gap-1.5 flex-wrap">
+                              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                                 <div
-                                  className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold tracking-wider ${event.colorClass} bg-white/50 dark:bg-slate-900/50 shadow-sm`}
+                                  className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold tracking-wider ${event.colorClass} bg-white/60 dark:bg-slate-900/60 shadow-sm`}
                                 >
                                   {event.label}
                                 </div>
+                                {event.isReferenceMarker ? (
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80">
+                                    Passada · Entrega {event.dueDayMonth}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                                    {event.dueTime}
+                                  </span>
+                                )}
                                 {event.grupoDestinatario === 'TURMA_A' && (
                                   <span className="px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50">
                                     Turma A
@@ -961,7 +1002,9 @@ export function CalendarPage() {
                                   </span>
                                 )}
                               </div>
-                              <EventCheckbox eventId={event.id} concluida={event.concluida} size="sm" />
+                              {!event.isReferenceMarker && (
+                                <EventCheckbox eventId={event.id} concluida={event.concluida} size="sm" />
+                              )}
                             </div>
                             <p
                               className={`text-sm font-bold text-slate-900 dark:text-white leading-tight mb-1.5 ${
@@ -1023,14 +1066,16 @@ export function CalendarPage() {
                         <div className="flex flex-col gap-3">
                           {day.events.map((event) => (
                             <div
-                              key={event.id}
+                              key={event.renderKey}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 navigate(`evento/${event.id}`);
                               }}
-                              className={`glass-card p-4 sm:p-5 rounded-2xl border-l-4 cursor-pointer shadow-sm active:scale-[0.98] transition-all flex items-start justify-between gap-3 ${event.borderClass} ${event.bgClass} ${
-                                event.concluida ? 'opacity-55 hover:opacity-80' : ''
-                              }`}
+                              className={`p-4 sm:p-5 rounded-2xl cursor-pointer shadow-sm active:scale-[0.98] transition-all flex items-start justify-between gap-3 ${
+                                event.isReferenceMarker
+                                  ? 'border border-dashed border-slate-300 dark:border-slate-700 bg-white/75 dark:bg-slate-900/55'
+                                  : `glass-card border-l-4 ${event.borderClass} ${event.bgClass}`
+                              } ${event.concluida ? 'opacity-55 hover:opacity-80' : ''}`}
                             >
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
@@ -1039,6 +1084,15 @@ export function CalendarPage() {
                                   >
                                     {event.label}
                                   </div>
+                                  {event.isReferenceMarker ? (
+                                    <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80">
+                                      Passada · Entrega {event.dueDayMonth}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                      {event.dueTime}
+                                    </span>
+                                  )}
                                   {event.grupoDestinatario === 'TURMA_A' && (
                                     <span className="px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50">
                                       Turma A
@@ -1065,9 +1119,11 @@ export function CalendarPage() {
                                   </p>
                                 ) : null}
                               </div>
-                              <div className="shrink-0 pt-0.5">
-                                <EventCheckbox eventId={event.id} concluida={event.concluida} />
-                              </div>
+                              {!event.isReferenceMarker && (
+                                <div className="shrink-0 pt-0.5">
+                                  <EventCheckbox eventId={event.id} concluida={event.concluida} />
+                                </div>
+                              )}
                             </div>
                           ))}
                         </div>
@@ -1380,14 +1436,16 @@ export function CalendarPage() {
                           <div className="flex flex-col gap-3">
                             {day.events.map((event) => (
                               <div
-                                key={event.id}
+                                key={event.renderKey}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   navigate(`evento/${event.id}`);
                                 }}
-                                className={`glass-card p-4 rounded-2xl border-l-4 cursor-pointer active:scale-[0.98] transition-all flex items-start justify-between gap-3 shadow-sm ${event.borderClass} ${event.bgClass} ${
-                                  event.concluida ? 'opacity-55 hover:opacity-80' : ''
-                                }`}
+                                className={`p-4 rounded-2xl cursor-pointer active:scale-[0.98] transition-all flex items-start justify-between gap-3 shadow-sm ${
+                                  event.isReferenceMarker
+                                    ? 'border border-dashed border-slate-300 dark:border-slate-700 bg-white/75 dark:bg-slate-900/55'
+                                    : `glass-card border-l-4 ${event.borderClass} ${event.bgClass}`
+                                } ${event.concluida ? 'opacity-55 hover:opacity-80' : ''}`}
                               >
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
@@ -1396,6 +1454,15 @@ export function CalendarPage() {
                                     >
                                       {event.label}
                                     </div>
+                                    {event.isReferenceMarker ? (
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80">
+                                        Passada · Entrega {event.dueDayMonth}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                        {event.dueTime}
+                                      </span>
+                                    )}
                                     {event.grupoDestinatario === 'TURMA_A' && (
                                       <span className="px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50">
                                         Turma A
@@ -1422,9 +1489,11 @@ export function CalendarPage() {
                                     </p>
                                   ) : null}
                                 </div>
-                                <div className="shrink-0 pt-0.5">
-                                  <EventCheckbox eventId={event.id} concluida={event.concluida} />
-                                </div>
+                                {!event.isReferenceMarker && (
+                                  <div className="shrink-0 pt-0.5">
+                                    <EventCheckbox eventId={event.id} concluida={event.concluida} />
+                                  </div>
+                                )}
                               </div>
                             ))}
                           </div>
@@ -1496,7 +1565,7 @@ export function CalendarPage() {
                       <div className="hidden md:flex flex-col gap-2 max-h-[140px] overflow-y-auto custom-scrollbar pr-1">
                         {filteredEvents.map((event) => (
                           <div
-                            key={event.id}
+                            key={event.renderKey}
                             onClick={(e) => {
                               e.stopPropagation();
                               navigate(`evento/${event.id}`);
@@ -1510,13 +1579,21 @@ export function CalendarPage() {
                               setHoveredEvent(event);
                             }}
                             onMouseLeave={() => setHoveredEvent(null)}
-                            className={`text-xs font-bold px-2.5 py-2 rounded-xl border-l-[3px] ${event.colorClass} ${event.bgClass} ${event.borderClass} cursor-pointer hover:scale-[1.02] hover:shadow-md transition-all leading-tight line-clamp-3 shrink-0 ${
-                              event.concluida ? 'opacity-50 line-through' : ''
-                            }`}
+                            className={`text-xs font-bold px-2.5 py-2 rounded-xl cursor-pointer hover:scale-[1.02] hover:shadow-md transition-all leading-tight line-clamp-3 shrink-0 ${
+                              event.isReferenceMarker
+                                ? 'border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300'
+                                : `border-l-[3px] ${event.colorClass} ${event.bgClass} ${event.borderClass}`
+                            } ${event.concluida ? 'opacity-50 line-through' : ''}`}
                           >
-                            <span className="opacity-75 mr-1 font-extrabold text-[10px]">
-                              [{event.label.slice(0, 3)}]
-                            </span>
+                            {event.isReferenceMarker ? (
+                              <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-0.5">
+                                Passada · Entrega {event.dueDayMonth}
+                              </span>
+                            ) : (
+                              <span className="opacity-75 mr-1 font-extrabold text-[10px]">
+                                [{event.label.slice(0, 3)}]
+                              </span>
+                            )}
                             {event.grupoDestinatario === 'TURMA_A' && (
                               <span className="mr-1 text-[9px] px-1 py-0.2 rounded font-bold bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                                 A
@@ -1535,8 +1612,10 @@ export function CalendarPage() {
                       <div className="flex md:hidden flex-wrap justify-center gap-1.5 mt-auto pb-1">
                         {filteredEvents.map((event) => (
                           <div
-                            key={event.id}
-                            className={`w-2 h-2 rounded-full ${event.dotClass}`}
+                            key={event.renderKey}
+                            className={`w-2 h-2 rounded-full ${event.dotClass} ${
+                              event.isReferenceMarker ? 'opacity-45 ring-1 ring-slate-400' : ''
+                            }`}
                           />
                         ))}
                       </div>
@@ -1580,20 +1659,31 @@ export function CalendarPage() {
                     <>
                       {paginatedEvents.map((event) => (
                         <div
-                          key={event.id}
+                          key={event.renderKey}
                           onClick={(e) => {
                             e.stopPropagation();
                             navigate(`evento/${event.id}`);
                           }}
-                          className={`glass-card p-4 rounded-2xl border-l-4 cursor-pointer active:scale-[0.98] transition-all flex items-start justify-between gap-3 ${event.borderClass} ${event.bgClass} ${
-                            event.concluida ? 'opacity-55 hover:opacity-80' : ''
-                          }`}
+                          className={`p-4 rounded-2xl cursor-pointer active:scale-[0.98] transition-all flex items-start justify-between gap-3 ${
+                            event.isReferenceMarker
+                              ? 'border border-dashed border-slate-300 dark:border-slate-700 bg-white/75 dark:bg-slate-900/55'
+                              : `glass-card border-l-4 ${event.borderClass} ${event.bgClass}`
+                          } ${event.concluida ? 'opacity-55 hover:opacity-80' : ''}`}
                         >
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
                               <div className={`text-xs font-bold ${event.colorClass}`}>
                                 {event.label}
                               </div>
+                              {event.isReferenceMarker ? (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80">
+                                  Passada · Entrega {event.dueDayMonth}
+                                </span>
+                              ) : (
+                                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                  {event.dueTime}
+                                </span>
+                              )}
                               {event.grupoDestinatario === 'TURMA_A' && (
                                 <span className="px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50">
                                   Turma A
@@ -1620,9 +1710,11 @@ export function CalendarPage() {
                               </p>
                             ) : null}
                           </div>
-                          <div className="shrink-0 pt-0.5">
-                            <EventCheckbox eventId={event.id} concluida={event.concluida} />
-                          </div>
+                          {!event.isReferenceMarker && (
+                            <div className="shrink-0 pt-0.5">
+                              <EventCheckbox eventId={event.id} concluida={event.concluida} />
+                            </div>
+                          )}
                         </div>
                       ))}
 
@@ -1682,6 +1774,11 @@ export function CalendarPage() {
             >
               {hoveredEvent.label}
             </span>
+            {hoveredEvent.isReferenceMarker && (
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                Passada · Entrega {hoveredEvent.dueDayMonth}
+              </span>
+            )}
             {hoveredEvent.grupoDestinatario === 'TURMA_A' && (
               <span className="px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
                 Turma A
