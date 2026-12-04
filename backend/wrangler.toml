@@ -2,6 +2,12 @@ name = "sistema-escolar-backend"
 main = "src/index.ts"
 compatibility_date = "2024-03-20"
 
+[triggers]
+# Executa diariamente às 06:00 UTC (03:00 BRT) para auto-expurgo multi-bucket de anexos expirados e órfãos
+crons = ["0 6 * * *"]
+
 [vars]
 # SUPABASE_URL = ""
 # SUPABASE_ANON_KEY = ""
+# SUPABASE_SERVICE_ROLE_KEY deve ser configurada EXCLUSIVAMENTE como secret no Cloudflare Workers:
+# wrangler secret put SUPABASE_SERVICE_ROLE_KEY
