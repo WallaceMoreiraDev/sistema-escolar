@@ -15,6 +15,7 @@ import {
   listAdminEventsQuerySchema,
   attachmentParamSchema,
 } from '@shared/schemas/eventSchema';
+import { attachmentDownloadQuerySchema } from '@shared/schemas/attachmentSchema';
 import { classIdQuerySchema } from '@shared/schemas/linkSchema';
 
 const eventRoutes = new Hono<{ Variables: Variables }>();
@@ -97,6 +98,7 @@ eventRoutes.delete(
 eventRoutes.get(
   '/:id/anexos/:anexoId/download',
   validateParam(attachmentParamSchema),
+  validateQuery(attachmentDownloadQuerySchema),
   EventController.getAttachmentDownloadUrl
 );
 

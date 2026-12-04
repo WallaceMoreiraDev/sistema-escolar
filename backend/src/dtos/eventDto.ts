@@ -77,6 +77,7 @@ export class EventDTOConverter {
       materia: raw.materia,
       categoria: raw.categoria,
       dataHoraLimite: raw.data_hora_limite,
+      dataReferencia: raw.data_referencia ?? null,
       descricao: raw.descricao,
       anexoUrl: raw.anexo_url,
       links: EventDTOConverter.parseLinks(raw.links),

@@ -1,17 +1,26 @@
 import { Context } from 'hono';
 import { NoticeRepository } from '../repositories/noticeRepository';
 import { NoticeService } from '../services/noticeService';
-import { NoticeDTOConverter } from '../dtos/noticeDto';
+import { NoticeAttachmentDTOConverter, NoticeDTOConverter } from '../dtos/noticeDto';
 import { ModerationService } from '../services/moderationService';
 import { validateEnv } from '../env';
 import { AppError } from '../utils/AppError';
 import {
   ApiResponse,
+  AttachmentDownloadResponseDTO,
+  NoticeAttachmentDTO,
   NoticeDTO,
   CreateNoticePayload,
   UpdateNoticePayload,
 } from '@shared/types';
-import { NoticeIdParam, NoticePaginationQuery } from '@shared/schemas/noticeSchema';
+import {
+  NoticeAttachmentParam,
+  NoticeIdParam,
+  NoticePaginationQuery,
+} from '@shared/schemas/noticeSchema';
+import { AttachmentDownloadQuery } from '@shared/schemas/attachmentSchema';
+import { isExtensionCompatibleWithMime } from '@shared/constants/attachments';
+import { assertSafeMultipartContentLength } from '../utils/fileSecurity';
 
 export class NoticeController {
   /**
@@ -112,17 +121,13 @@ export class NoticeController {
 
   /**
    * POST /api/avisos/:id/imagem
-   * Upload de imagem de destaque do aviso (apenas ADMIN).
+   * Upload legado de imagem de destaque do aviso (apenas ADMIN, mantido para zero downtime).
    */
   static async uploadImage(c: Context) {
     const supabase = c.get('supabase');
     const { id } = c.get('validParams') as NoticeIdParam;
 
-    // 1. Checagem prévia do Content-Length antes de ler o corpo na memória
-    const contentLength = Number(c.req.header('content-length'));
-    if (contentLength && contentLength > 5 * 1024 * 1024 + 20480) { // 5 MB + margem multipart
-      throw new AppError('VALIDATION_ERROR', 400, 'O payload excede o limite máximo permitido de 5 MB.');
-    }
+    assertSafeMultipartContentLength(c.req.header('content-length'));
 
     const formData = await c.req.formData();
     const file = formData.get('file') || formData.get('imagem');
@@ -135,15 +140,12 @@ export class NoticeController {
       );
     }
 
-    // 2. Validação defensiva de extensão contra MIME type
-    const allowedExtensions: Record<string, string[]> = {
-      'image/jpeg': ['.jpg', '.jpeg'],
-      'image/png': ['.png'],
-      'image/webp': ['.webp'],
-    };
-    const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
-    if (!allowedExtensions[file.type] || !allowedExtensions[file.type].includes(ext)) {
-      throw new AppError('VALIDATION_ERROR', 400, 'Extensão de imagem incompatível com o tipo de conteúdo.');
+    if (!isExtensionCompatibleWithMime(file.name, file.type)) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'Extensão de imagem incompatível com o tipo de conteúdo.'
+      );
     }
 
     const repo = new NoticeRepository(supabase);
@@ -169,7 +171,7 @@ export class NoticeController {
 
   /**
    * DELETE /api/avisos/:id/imagem
-   * Remoção da imagem de destaque do aviso (apenas ADMIN).
+   * Remoção legada da imagem de destaque do aviso (apenas ADMIN, mantida para zero downtime).
    */
   static async removeImage(c: Context) {
     const supabase = c.get('supabase');
@@ -190,8 +192,104 @@ export class NoticeController {
   }
 
   /**
+   * POST /api/avisos/:id/anexos
+   * Upload de anexo físico para um aviso geral via multipart/form-data (apenas ADMIN, máx 5 MB).
+   */
+  static async uploadAttachment(c: Context) {
+    const supabase = c.get('supabase');
+    const user = c.get('user');
+    const { id } = c.get('validParams') as NoticeIdParam;
+
+    assertSafeMultipartContentLength(c.req.header('content-length'));
+
+    const formData = await c.req.formData();
+    const file = formData.get('file') || formData.get('anexo');
+
+    if (!file || typeof file === 'string' || !(file instanceof File)) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'Nenhum arquivo válido enviado. Utilize o campo "file" em multipart/form-data.'
+      );
+    }
+
+    if (!isExtensionCompatibleWithMime(file.name, file.type)) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'Extensão de arquivo incompatível com o tipo de conteúdo declarado.'
+      );
+    }
+
+    const repo = new NoticeRepository(supabase);
+    const service = new NoticeService(repo);
+
+    const arrayBuffer = await file.arrayBuffer();
+    const rawAttachment = await service.uploadAttachment(user.id, id, {
+      name: file.name,
+      size: file.size,
+      type: file.type,
+      data: arrayBuffer,
+    });
+
+    const dto = NoticeAttachmentDTOConverter.toDTO(rawAttachment);
+
+    const response: ApiResponse<NoticeAttachmentDTO> = {
+      success: true,
+      data: dto,
+    };
+
+    return c.json(response, 201);
+  }
+
+  /**
+   * DELETE /api/avisos/:id/anexos/:anexoId
+   * Remove um anexo individual de um aviso geral (apenas ADMIN).
+   */
+  static async deleteAttachment(c: Context) {
+    const supabase = c.get('supabase');
+    const { id, anexoId } = c.get('validParams') as NoticeAttachmentParam;
+
+    const repo = new NoticeRepository(supabase);
+    const service = new NoticeService(repo);
+
+    await service.deleteAttachment(id, anexoId);
+
+    const response: ApiResponse<{ message: string }> = {
+      success: true,
+      data: {
+        message: 'Anexo excluído com sucesso.',
+      },
+    };
+
+    return c.json(response, 200);
+  }
+
+  /**
+   * GET /api/avisos/:id/anexos/:anexoId/download
+   * Gera URLs assinadas temporárias (1h) para visualização inline ou download forçado do anexo.
+   */
+  static async getAttachmentDownloadUrl(c: Context) {
+    const supabase = c.get('supabase');
+    const { id, anexoId } = c.get('validParams') as NoticeAttachmentParam;
+    const query = (c.get('validQuery') as AttachmentDownloadQuery) || { disposition: 'inline' };
+
+    const repo = new NoticeRepository(supabase);
+    const service = new NoticeService(repo);
+
+    const downloadData = await service.getAttachmentDownloadUrl(id, anexoId, query.disposition);
+
+    const response: ApiResponse<AttachmentDownloadResponseDTO> = {
+      success: true,
+      data: downloadData,
+    };
+
+    return c.json(response, 200);
+  }
+
+  /**
    * DELETE /api/avisos/:id
-   * Exclui um aviso geral (apenas ADMIN).
+   * Exclui um aviso geral e todos os seus anexos no Storage (apenas ADMIN).
    */
   static async delete(c: Context) {
     const supabase = c.get('supabase');

@@ -2,22 +2,23 @@ import { EventRepository } from '../repositories/eventRepository';
 import { UserRepository } from '../repositories/userRepository';
 import { ModerationService } from './moderationService';
 import { RawEventWithAttachments, RawEventAttachment } from '../dtos/eventDto';
-import { CreateEventPayload, UpdateEventPayload } from '@shared/types/event.types';
+import {
+  AttachmentDownloadResponseDTO,
+  CreateEventPayload,
+  UpdateEventPayload,
+} from '@shared/types';
 import { ListEventsQuery, ListAdminEventsQuery } from '@shared/schemas/eventSchema';
+import {
+  MAX_ATTACHMENT_BYTES,
+  isInlineSafeAttachmentMimeType,
+} from '@shared/constants/attachments';
+import {
+  AttachmentFilePayload,
+  validateAttachmentSecurity,
+} from '../utils/fileSecurity';
 import { AppError } from '../utils/AppError';
 
 export class EventService {
-  private static readonly MAX_EVENT_ATTACHMENT_BYTES = 5242880; // 5 MB cota cumulativa e individual
-  private static readonly ALLOWED_MIME_TYPES = [
-    'application/pdf',
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
-    'application/vnd.ms-excel',                                         // .xls
-    'text/csv',                                                          // .csv
-  ];
-
   constructor(
     private readonly eventRepo: EventRepository,
     private readonly userRepo: UserRepository,
@@ -112,12 +113,11 @@ export class EventService {
         if (l.url) parts.push(l.url);
       });
     }
-    return parts.join(' ').trim();
+    return parts.join(' ');
   }
 
   /**
-   * Lista todas as atividades da turma com paginação no banco para líderes e administradores.
-   * Permite que líderes visualizem e gerenciem tarefas passadas/antigas sem restrição de 45 dias.
+   * Lista todo o histórico de eventos da turma de forma paginada para gestão do Líder e Admin.
    */
   async listAdminEvents(
     userId: string,
@@ -197,7 +197,19 @@ export class EventService {
       throw new AppError('AUTH_UNAUTHORIZED', 401, 'Usuário não autenticado.');
     }
 
-    // Moderação de Conteúdo em Duas Camadas (Filtro Local + Gemini 1.5 Flash)
+    // Consistência defensiva de data de referência <= data limite
+    if (
+      payload.dataReferencia &&
+      new Date(payload.dataReferencia).getTime() > new Date(payload.dataHoraLimite).getTime()
+    ) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'A data de referência não pode ser posterior à data e horário limite.'
+      );
+    }
+
+    // Moderação de Conteúdo em Duas Camadas (Filtro Local + Gemini)
     const textToModerate = this.extractTextForModeration(payload);
     await this.moderationService.validate(textToModerate);
 
@@ -231,6 +243,7 @@ export class EventService {
       materia: payload.materia,
       categoria: payload.categoria,
       data_hora_limite: payload.dataHoraLimite,
+      data_referencia: payload.dataReferencia,
       descricao: payload.descricao,
       anexo_url: payload.anexoUrl,
       links: payload.links,
@@ -242,6 +255,7 @@ export class EventService {
   /**
    * Atualiza um evento existente.
    * Regra de autorização: Apenas Líder da respectiva turma ou Administrador Geral.
+   * Valida consistência temporal de `dataReferencia <= dataHoraLimite` considerando o registro persistido.
    */
   async updateEvent(
     userId: string,
@@ -274,7 +288,23 @@ export class EventService {
       }
     }
 
-    // Moderação de Conteúdo em Duas Camadas (Filtro Local + Gemini 1.5 Flash)
+    // Validação de consistência temporal contra o estado atual no banco
+    const effectiveRef =
+      payload.dataReferencia !== undefined ? payload.dataReferencia : existing.data_referencia;
+    const effectiveLimit = payload.dataHoraLimite ?? existing.data_hora_limite;
+
+    if (
+      effectiveRef &&
+      new Date(effectiveRef).getTime() > new Date(effectiveLimit).getTime()
+    ) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'A data de referência não pode ser posterior à data e horário limite.'
+      );
+    }
+
+    // Moderação de Conteúdo em Duas Camadas (Filtro Local + Gemini)
     const textToModerate = this.extractTextForModeration(payload);
     if (textToModerate) {
       await this.moderationService.validate(textToModerate);
@@ -284,6 +314,7 @@ export class EventService {
       materia: payload.materia,
       categoria: payload.categoria,
       data_hora_limite: payload.dataHoraLimite,
+      data_referencia: payload.dataReferencia,
       descricao: payload.descricao,
       anexo_url: payload.anexoUrl,
       links: payload.links,
@@ -370,12 +401,13 @@ export class EventService {
 
   /**
    * Realiza upload de anexo físico para o evento.
-   * Valida autorização, tipo MIME, tamanho individual (<= 5 MB) e cota cumulativa (<= 5 MB).
+   * Valida autorização, MIME type, extensão, Magic Bytes, tamanho individual (<= 5 MB)
+   * e cota cumulativa (<= 5 MB por evento).
    */
   async uploadAttachment(
     userId: string,
     eventId: string,
-    file: { name: string; size: number; type: string; data: ArrayBuffer }
+    file: AttachmentFilePayload
   ): Promise<RawEventAttachment> {
     const userProfile = await this.userRepo.getUserProfile(userId);
     if (!userProfile) {
@@ -403,30 +435,15 @@ export class EventService {
       }
     }
 
-    // Validação de tipo MIME
-    if (!EventService.ALLOWED_MIME_TYPES.includes(file.type)) {
-      throw new AppError(
-        'VALIDATION_ERROR',
-        400,
-        'Tipo de arquivo não permitido. Envie apenas PDF, imagens (JPEG, PNG, WEBP) ou planilhas (XLSX, XLS, CSV).'
-      );
-    }
-
-    // Validação de tamanho individual
-    if (file.size <= 0 || file.size > EventService.MAX_EVENT_ATTACHMENT_BYTES) {
-      throw new AppError(
-        'VALIDATION_ERROR',
-        400,
-        'O arquivo deve ter no máximo 5 MB.'
-      );
-    }
+    // Pipeline completo de segurança: tamanho, allowlist MIME, extensão e Magic Bytes
+    const validated = validateAttachmentSecurity(file);
 
     // Validação de cota cumulativa por evento diretamente em memória (otimização de query redundante)
     const currentTotalBytes = (event.eventos_anexos || []).reduce(
       (acc, curr) => acc + (curr.tamanho_bytes || 0),
       0
     );
-    if (currentTotalBytes + file.size > EventService.MAX_EVENT_ATTACHMENT_BYTES) {
+    if (currentTotalBytes + validated.sizeBytes > MAX_ATTACHMENT_BYTES) {
       throw new AppError(
         'ATTACHMENT_LIMIT_EXCEEDED',
         400,
@@ -434,29 +451,27 @@ export class EventService {
       );
     }
 
-    // Higienização do nome do arquivo e composição do caminho seguro no storage
-    const sanitizedName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const storagePath = `${event.turma_id}/${eventId}/${crypto.randomUUID()}-${sanitizedName}`;
+    const storagePath = `${event.turma_id}/${eventId}/${crypto.randomUUID()}-${validated.storageFileName}`;
 
     // Upload físico no bucket Supabase Storage
-    await this.eventRepo.uploadStorageFile(storagePath, file.data, file.type);
+    await this.eventRepo.uploadStorageFile(storagePath, file.data, validated.mimeType);
 
     // Registro relacional no banco de dados com rollback de arquivo em caso de falha
     try {
       return await this.eventRepo.createAttachment({
         evento_id: eventId,
         turma_id: event.turma_id,
-        nome_arquivo: file.name,
+        nome_arquivo: validated.displayName,
         storage_path: storagePath,
-        tamanho_bytes: file.size,
-        mime_type: file.type,
+        tamanho_bytes: validated.sizeBytes,
+        mime_type: validated.mimeType,
         criado_por: userId,
       });
     } catch (dbError) {
       try {
         await this.eventRepo.removeStorageFiles([storagePath]);
       } catch {
-        // Falha no rollback de storage ignorada
+        // Falha no rollback de storage ignorada (trigger/cron cobrem eventual órfão)
       }
       throw dbError;
     }
@@ -508,13 +523,15 @@ export class EventService {
   }
 
   /**
-   * Gera URL assinada de download/visualização temporária (1h) para membro da turma ou Admin.
+   * Gera URLs assinadas temporárias (1h) para visualização/download seguro de anexo de evento.
+   * Por segurança, apenas imagens e PDF podem usar visualização `inline`; demais tipos forçam `attachment`.
    */
   async getAttachmentDownloadUrl(
     userId: string,
     eventId: string,
-    anexoId: string
-  ): Promise<{ downloadUrl: string; attachment: RawEventAttachment }> {
+    anexoId: string,
+    disposition: 'inline' | 'attachment' = 'inline'
+  ): Promise<AttachmentDownloadResponseDTO> {
     const userProfile = await this.userRepo.getUserProfile(userId);
     if (!userProfile) {
       throw new AppError('AUTH_UNAUTHORIZED', 401, 'Usuário não autenticado.');
@@ -547,27 +564,65 @@ export class EventService {
       }
     }
 
-    const downloadUrl = await this.eventRepo.createSignedUrl(attachment.storage_path, 3600);
+    const canServeInline =
+      disposition === 'inline' && isInlineSafeAttachmentMimeType(attachment.mime_type);
 
-    return { downloadUrl, attachment };
+    if (canServeInline) {
+      const [inlineUrl, forceDownloadUrl] = await Promise.all([
+        this.eventRepo.createSignedUrl(attachment.storage_path, 3600),
+        this.eventRepo.createSignedUrl(attachment.storage_path, 3600, attachment.nome_arquivo),
+      ]);
+
+      return {
+        downloadUrl: inlineUrl,
+        forceDownloadUrl,
+        nomeArquivo: attachment.nome_arquivo,
+        mimeType: attachment.mime_type,
+      };
+    }
+
+    const forceDownloadUrl = await this.eventRepo.createSignedUrl(
+      attachment.storage_path,
+      3600,
+      attachment.nome_arquivo
+    );
+
+    return {
+      downloadUrl: forceDownloadUrl,
+      forceDownloadUrl,
+      nomeArquivo: attachment.nome_arquivo,
+      mimeType: attachment.mime_type,
+    };
   }
 
   /**
-   * Executa a rotina de auto-expurgo de anexos cujos eventos expiraram há mais de 7 dias.
+   * Executa a rotina multi-bucket de auto-expurgo de anexos antigos e fila anti-órfãos.
+   * Agrupa os caminhos por bucket (`eventos-anexos`, `mural-anexos`, etc.) e executa a exclusão física.
    */
   async expurgateOldAttachments(): Promise<{
     expurgatedCount: number;
     storagePaths: string[];
+    byBucket: Record<string, number>;
   }> {
-    const storagePaths = await this.eventRepo.expurgateOldAttachments();
+    const items = await this.eventRepo.expurgateOldAttachments();
+    const groupedByBucket = new Map<string, string[]>();
 
-    if (storagePaths.length > 0) {
-      await this.eventRepo.removeStorageFiles(storagePaths);
+    for (const item of items) {
+      const list = groupedByBucket.get(item.bucket_name) ?? [];
+      list.push(item.storage_path);
+      groupedByBucket.set(item.bucket_name, list);
+    }
+
+    const byBucket: Record<string, number> = {};
+    for (const [bucketName, paths] of groupedByBucket.entries()) {
+      await this.eventRepo.removeStorageFilesByBucket(bucketName, paths);
+      byBucket[bucketName] = paths.length;
     }
 
     return {
-      expurgatedCount: storagePaths.length,
-      storagePaths,
+      expurgatedCount: items.length,
+      storagePaths: items.map((item) => item.storage_path),
+      byBucket,
     };
   }
 }
