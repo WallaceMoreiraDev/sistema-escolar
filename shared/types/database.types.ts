@@ -46,18 +46,19 @@ export type Database = {
           id: string
           imagem_storage_path: string | null
           imagem_url: string | null
-          links: Json
+          links: NonNullable<Json>
           mensagem: string
           remetente: Database["public"]["Enums"]["aviso_remetente"]
           titulo: string
         }
+        ComputedFields: never
         Insert: {
           badge_destaque: Database["public"]["Enums"]["aviso_badge"]
           data_postagem?: string | null
           id?: string
           imagem_storage_path?: string | null
           imagem_url?: string | null
-          links?: Json
+          links?: NonNullable<Json>
           mensagem: string
           remetente: Database["public"]["Enums"]["aviso_remetente"]
           titulo: string
@@ -68,12 +69,61 @@ export type Database = {
           id?: string
           imagem_storage_path?: string | null
           imagem_url?: string | null
-          links?: Json
+          links?: NonNullable<Json>
           mensagem?: string
           remetente?: Database["public"]["Enums"]["aviso_remetente"]
           titulo?: string
         }
         Relationships: []
+      }
+      avisos_gerais_anexos: {
+        Row: {
+          aviso_id: string
+          created_at: string
+          criado_por: string | null
+          id: string
+          mime_type: string
+          nome_arquivo: string
+          storage_path: string
+          tamanho_bytes: number
+        }
+        ComputedFields: never
+        Insert: {
+          aviso_id: string
+          created_at?: string
+          criado_por?: string | null
+          id?: string
+          mime_type: string
+          nome_arquivo: string
+          storage_path: string
+          tamanho_bytes: number
+        }
+        Update: {
+          aviso_id?: string
+          created_at?: string
+          criado_por?: string | null
+          id?: string
+          mime_type?: string
+          nome_arquivo?: string
+          storage_path?: string
+          tamanho_bytes?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "avisos_gerais_anexos_aviso_id_fkey"
+            columns: ["aviso_id"]
+            isOneToOne: false
+            referencedRelation: "avisos_gerais"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "avisos_gerais_anexos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       configuracao_global: {
         Row: {
@@ -81,6 +131,7 @@ export type Database = {
           meta_arrecadada_mes: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           id?: number
           meta_arrecadada_mes?: number
@@ -100,23 +151,26 @@ export type Database = {
           created_at: string | null
           criado_por: string | null
           data_hora_limite: string
+          data_referencia: string | null
           descricao: string | null
           grupo_destinatario: string
           id: string
-          links: Json
+          links: NonNullable<Json>
           materia: string
           turma_id: string
         }
+        ComputedFields: never
         Insert: {
           anexo_url?: string | null
           categoria: Database["public"]["Enums"]["evento_categoria"]
           created_at?: string | null
           criado_por?: string | null
           data_hora_limite: string
+          data_referencia?: string | null
           descricao?: string | null
           grupo_destinatario?: string
           id?: string
-          links?: Json
+          links?: NonNullable<Json>
           materia: string
           turma_id: string
         }
@@ -126,10 +180,11 @@ export type Database = {
           created_at?: string | null
           criado_por?: string | null
           data_hora_limite?: string
+          data_referencia?: string | null
           descricao?: string | null
           grupo_destinatario?: string
           id?: string
-          links?: Json
+          links?: NonNullable<Json>
           materia?: string
           turma_id?: string
         }
@@ -162,6 +217,7 @@ export type Database = {
           tamanho_bytes: number
           turma_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           criado_por?: string | null
@@ -210,6 +266,7 @@ export type Database = {
           turma_id: string
           url_link: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           criado_por?: string | null
@@ -255,6 +312,7 @@ export type Database = {
           turno: Database["public"]["Enums"]["turno_type"]
           usuario_id: string
         }
+        ComputedFields: never
         Insert: {
           ano: Database["public"]["Enums"]["ano_type"]
           created_at?: string
@@ -289,16 +347,20 @@ export type Database = {
       }
       storage_deletion_queue: {
         Row: {
+          bucket_name: string
           created_at: string
           id: string
           storage_path: string
         }
+        ComputedFields: never
         Insert: {
+          bucket_name?: string
           created_at?: string
           id?: string
           storage_path: string
         }
         Update: {
+          bucket_name?: string
           created_at?: string
           id?: string
           storage_path?: string
@@ -316,6 +378,7 @@ export type Database = {
           nome_oficial: string
           turno: Database["public"]["Enums"]["turno_type"]
         }
+        ComputedFields: never
         Insert: {
           ano: Database["public"]["Enums"]["ano_type"]
           codigo_convite: string
@@ -344,6 +407,7 @@ export type Database = {
           evento_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           concluido_em?: string
           evento_id: string
@@ -383,6 +447,7 @@ export type Database = {
           termos_aceitos_em: string | null
           turma_id: string | null
         }
+        ComputedFields: never
         Insert: {
           data_entrada_turma?: string | null
           email: string
@@ -438,14 +503,21 @@ export type Database = {
         Returns: undefined
       }
       expurgar_anexos_antigos_eventos: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           storage_path: string
         }[]
       }
-      get_my_turma_id: { Args: never; Returns: string }
-      is_admin: { Args: never; Returns: boolean }
-      is_lider: { Args: never; Returns: boolean }
+      expurgar_anexos_sistema: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          bucket_name: string
+          storage_path: string
+        }[]
+      }
+      get_my_turma_id: { Args: Record<PropertyKey, never>; Returns: string }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_lider: { Args: Record<PropertyKey, never>; Returns: boolean }
       promover_membro_lider: {
         Args: { p_membro_id: string }
         Returns: undefined
@@ -454,7 +526,7 @@ export type Database = {
         Args: { p_membro_id: string }
         Returns: undefined
       }
-      sair_da_turma: { Args: never; Returns: undefined }
+      sair_da_turma: { Args: Record<PropertyKey, never>; Returns: undefined }
     }
     Enums: {
       ano_type: "1º" | "2º" | "3º"
