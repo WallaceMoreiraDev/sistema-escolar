@@ -1,21 +1,28 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Download } from 'lucide-react';
-import { sanitizeSafeUrl } from '@/utils/urlSecurity';
+import { X, Download, Loader2, AlertCircle } from 'lucide-react';
+import { downloadFileSafely } from '@/features/class-admin/utils/downloadHelper';
 
 interface ImageLightboxModalProps {
   isOpen: boolean;
   onClose: () => void;
   imageUrl: string | null;
+  forceDownloadUrl?: string | null;
   fileName?: string;
+  mimeType?: string;
 }
 
 export function ImageLightboxModal({
   isOpen,
   onClose,
   imageUrl,
+  forceDownloadUrl,
   fileName,
+  mimeType,
 }: ImageLightboxModalProps) {
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
   useEffect(() => {
     if (!isOpen) return;
 
@@ -34,6 +41,25 @@ export function ImageLightboxModal({
       document.body.style.overflow = originalOverflow;
     };
   }, [isOpen, onClose]);
+
+  const handleDownload = async () => {
+    if (!imageUrl || isDownloading) return;
+
+    setDownloadError(null);
+    setIsDownloading(true);
+    try {
+      await downloadFileSafely({
+        url: imageUrl,
+        forceDownloadUrl,
+        filename: fileName || 'imagem.png',
+        mimeType,
+      });
+    } catch {
+      setDownloadError('Não foi possível baixar a imagem. Tente novamente.');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
 
   if (!isOpen || !imageUrl) return null;
 
@@ -57,31 +83,44 @@ export function ImageLightboxModal({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {imageUrl && (
-            <a
-              href={sanitizeSafeUrl(imageUrl)}
-              download={fileName || 'imagem'}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="px-3 py-2 text-xs font-bold bg-white/10 hover:bg-white/20 text-white rounded-xl flex items-center gap-1.5 transition-colors"
-              title="Baixar imagem"
-            >
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={isDownloading}
+            className="px-3 py-2 text-xs font-bold bg-white/10 hover:bg-white/20 disabled:opacity-60 text-white rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+            title="Baixar imagem"
+          >
+            {isDownloading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
               <Download className="w-4 h-4" />
-              <span className="hidden sm:inline">Baixar</span>
-            </a>
-          )}
+            )}
+            <span className="hidden sm:inline">
+              {isDownloading ? 'Baixando...' : 'Baixar'}
+            </span>
+          </button>
 
           <button
             type="button"
             onClick={onClose}
-            className="p-2 text-white/70 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl transition-colors"
+            className="p-2 text-white/70 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl transition-colors cursor-pointer"
             title="Fechar (Esc)"
+            aria-label="Fechar visualização"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
       </div>
+
+      {downloadError && (
+        <div
+          className="mx-auto max-w-md px-3.5 py-2 rounded-xl bg-red-500/20 border border-red-400/40 text-red-100 text-xs font-semibold flex items-center gap-2"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{downloadError}</span>
+        </div>
+      )}
 
       {/* Área Central com a Imagem */}
       <div
@@ -98,7 +137,11 @@ export function ImageLightboxModal({
 
       {/* Dica Inferior Sutil */}
       <div className="text-center pb-1 text-slate-400 text-[11px] sm:text-xs">
-        Pressione <kbd className="px-1.5 py-0.5 bg-white/10 rounded text-slate-300 font-mono text-[10px]">Esc</kbd> ou clique fora da imagem para fechar
+        Pressione{' '}
+        <kbd className="px-1.5 py-0.5 bg-white/10 rounded text-slate-300 font-mono text-[10px]">
+          Esc
+        </kbd>{' '}
+        ou clique fora da imagem para fechar
       </div>
     </div>,
     document.body
