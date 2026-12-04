@@ -27,72 +27,104 @@ export const eventLinkSchema = z.object({
 
 export type EventLinkInput = z.infer<typeof eventLinkSchema>;
 
+const optionalIsoDateSchema = z
+  .string()
+  .refine((val) => !isNaN(Date.parse(val)), {
+    message: 'A data de referência deve estar em formato de data/hora válido (ISO 8601 UTC).',
+  })
+  .nullable()
+  .optional();
+
 /**
  * Schema de validação para criação de eventos da turma (POST /api/turmas/eventos).
  */
-export const createEventSchema = z.object({
-  materia: z
-    .string({ required_error: 'A matéria é obrigatória.' })
-    .trim()
-    .min(2, 'A matéria deve ter no mínimo 2 caracteres.')
-    .max(100, 'A matéria deve ter no máximo 100 caracteres.'),
-  categoria: eventoCategoriaEnum,
-  dataHoraLimite: z
-    .string({ required_error: 'A data e horário limite são obrigatórios.' })
-    .refine((val) => !isNaN(Date.parse(val)), {
-      message: 'A data e horário limite devem estar em formato de data/hora válido (ISO 8601 UTC).',
-    }),
-  descricao: z
-    .string()
-    .trim()
-    .max(1000, 'A descrição deve ter no máximo 1000 caracteres.')
-    .nullable()
-    .optional(),
-  anexoUrl: safeHttpUrlSchema('A URL do anexo')
-    .nullable()
-    .optional(),
-  links: z
-    .array(eventLinkSchema)
-    .max(2, 'No máximo 2 links permitidos.')
-    .optional()
-    .default([]),
-  grupoDestinatario: grupoDestinatarioEnum.default('TODOS'),
-});
+export const createEventSchema = z
+  .object({
+    materia: z
+      .string({ required_error: 'A matéria é obrigatória.' })
+      .trim()
+      .min(2, 'A matéria deve ter no mínimo 2 caracteres.')
+      .max(100, 'A matéria deve ter no máximo 100 caracteres.'),
+    categoria: eventoCategoriaEnum,
+    dataHoraLimite: z
+      .string({ required_error: 'A data e horário limite são obrigatórios.' })
+      .refine((val) => !isNaN(Date.parse(val)), {
+        message: 'A data e horário limite devem estar em formato de data/hora válido (ISO 8601 UTC).',
+      }),
+    dataReferencia: optionalIsoDateSchema,
+    descricao: z
+      .string()
+      .trim()
+      .max(1000, 'A descrição deve ter no máximo 1000 caracteres.')
+      .nullable()
+      .optional(),
+    anexoUrl: safeHttpUrlSchema('A URL do anexo')
+      .nullable()
+      .optional(),
+    links: z
+      .array(eventLinkSchema)
+      .max(2, 'No máximo 2 links permitidos.')
+      .optional()
+      .default([]),
+    grupoDestinatario: grupoDestinatarioEnum.default('TODOS'),
+  })
+  .refine(
+    (data) => {
+      if (!data.dataReferencia) return true;
+      return new Date(data.dataReferencia).getTime() <= new Date(data.dataHoraLimite).getTime();
+    },
+    {
+      message: 'A data de referência não pode ser posterior à data e horário limite.',
+      path: ['dataReferencia'],
+    }
+  );
 
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 
 /**
  * Schema de validação para atualização parcial de evento (PUT /api/turmas/eventos/:id).
  */
-export const updateEventSchema = z.object({
-  materia: z
-    .string()
-    .trim()
-    .min(2, 'A matéria deve ter no mínimo 2 caracteres.')
-    .max(100, 'A matéria deve ter no máximo 100 caracteres.')
-    .optional(),
-  categoria: eventoCategoriaEnum.optional(),
-  dataHoraLimite: z
-    .string()
-    .refine((val) => !isNaN(Date.parse(val)), {
-      message: 'A data e horário limite devem estar em formato de data/hora válido (ISO 8601 UTC).',
-    })
-    .optional(),
-  descricao: z
-    .string()
-    .trim()
-    .max(1000, 'A descrição deve ter no máximo 1000 caracteres.')
-    .nullable()
-    .optional(),
-  anexoUrl: safeHttpUrlSchema('A URL do anexo')
-    .nullable()
-    .optional(),
-  links: z
-    .array(eventLinkSchema)
-    .max(2, 'No máximo 2 links permitidos.')
-    .optional(),
-  grupoDestinatario: grupoDestinatarioEnum.optional(),
-});
+export const updateEventSchema = z
+  .object({
+    materia: z
+      .string()
+      .trim()
+      .min(2, 'A matéria deve ter no mínimo 2 caracteres.')
+      .max(100, 'A matéria deve ter no máximo 100 caracteres.')
+      .optional(),
+    categoria: eventoCategoriaEnum.optional(),
+    dataHoraLimite: z
+      .string()
+      .refine((val) => !isNaN(Date.parse(val)), {
+        message: 'A data e horário limite devem estar em formato de data/hora válido (ISO 8601 UTC).',
+      })
+      .optional(),
+    dataReferencia: optionalIsoDateSchema,
+    descricao: z
+      .string()
+      .trim()
+      .max(1000, 'A descrição deve ter no máximo 1000 caracteres.')
+      .nullable()
+      .optional(),
+    anexoUrl: safeHttpUrlSchema('A URL do anexo')
+      .nullable()
+      .optional(),
+    links: z
+      .array(eventLinkSchema)
+      .max(2, 'No máximo 2 links permitidos.')
+      .optional(),
+    grupoDestinatario: grupoDestinatarioEnum.optional(),
+  })
+  .refine(
+    (data) => {
+      if (!data.dataReferencia || !data.dataHoraLimite) return true;
+      return new Date(data.dataReferencia).getTime() <= new Date(data.dataHoraLimite).getTime();
+    },
+    {
+      message: 'A data de referência não pode ser posterior à data e horário limite.',
+      path: ['dataReferencia'],
+    }
+  );
 
 export type UpdateEventInput = z.infer<typeof updateEventSchema>;
 

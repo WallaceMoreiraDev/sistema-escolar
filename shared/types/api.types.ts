@@ -25,6 +25,17 @@ export interface ApiErrorDetail {
 }
 
 /**
+ * Contrato de retorno para endpoints de download de anexos privados
+ * (GET /api/turmas/eventos/:id/anexos/:anexoId/download e GET /api/avisos/:id/anexos/:anexoId/download).
+ */
+export interface AttachmentDownloadResponseDTO {
+  downloadUrl: string;
+  forceDownloadUrl: string;
+  nomeArquivo: string;
+  mimeType: string;
+}
+
+/**
  * Códigos de erro padronizados da API (GEMINI.md Seção 3).
  */
 export type ApiErrorCode =
@@ -36,6 +47,8 @@ export type ApiErrorCode =
   | 'INTERNAL_SERVER_ERROR'
   | 'BAD_REQUEST'
   | 'CONTENT_POLICY_VIOLATION'
+  | 'ATTACHMENT_LIMIT_EXCEEDED'
+  | 'ATTACHMENT_NOT_FOUND'
   | string;
 
 export interface ApiErrorResponse {

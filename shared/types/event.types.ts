@@ -37,6 +37,7 @@ export interface EventDTO {
   materia: string;
   categoria: EventoCategoria;
   dataHoraLimite: string; // ISO 8601 UTC
+  dataReferencia?: string | null; // ISO 8601 UTC (opcional na interface para retrocompatibilidade; API sempre retorna string | null)
   descricao: string | null;
   anexoUrl: string | null;
   links: EventLinkDTO[];
@@ -54,6 +55,7 @@ export interface CreateEventPayload {
   materia: string;
   categoria: EventoCategoria;
   dataHoraLimite: string;
+  dataReferencia?: string | null;
   descricao?: string | null;
   anexoUrl?: string | null;
   links?: EventLinkDTO[];
@@ -67,6 +69,7 @@ export interface UpdateEventPayload {
   materia?: string;
   categoria?: EventoCategoria;
   dataHoraLimite?: string;
+  dataReferencia?: string | null;
   descricao?: string | null;
   anexoUrl?: string | null;
   links?: EventLinkDTO[];
