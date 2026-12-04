@@ -10,21 +10,15 @@ import {
   ExternalLink,
   ChevronDown,
   ChevronUp,
-  FileText,
-  FileSpreadsheet,
-  Download,
-  Loader2,
 } from 'lucide-react';
-import { useAdminClassEvents, useDeleteEvent, useDeleteAttachment } from '../hooks/useClassEvents';
-import { EventDTO, EventAttachmentDTO } from '@shared/types';
+import { useAdminClassEvents, useDeleteEvent } from '../hooks/useClassEvents';
+import { EventDTO } from '@shared/types';
 import { ConfirmModal } from '../../../components/ui/ConfirmModal';
+import { AttachmentGallery } from '@/components/ui/AttachmentGallery';
 import { getErrorMessage } from '@/utils/errorMessages';
 import { ApiError } from '@/utils/apiError';
 import { useAuth } from '@/features/auth/contexts/AuthContext';
 import { eventApi } from '../api/eventApi';
-import { AttachmentImagePreview } from './AttachmentImagePreview';
-import { formatFileSize, isImageAttachment, isSpreadsheetAttachment } from '../utils/attachmentUtils';
-import { triggerFileDownload } from '../utils/downloadHelper';
 import { sanitizeSafeUrl } from '@/utils/urlSecurity';
 
 interface EventListProps {
@@ -32,23 +26,29 @@ interface EventListProps {
   turmaId?: string;
 }
 
+function formatShortDayMonth(isoDate: string): string {
+  const d = new Date(isoDate);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+}
+
 export function EventList({ onEdit, turmaId }: EventListProps) {
   const [page, setPage] = useState(1);
   const limit = 5;
 
   const { session } = useAuth();
-  const { data: response, isLoading, isError, error } = useAdminClassEvents(page, limit, turmaId);
+  const {
+    data: response,
+    isLoading,
+    isError,
+    error,
+    isPlaceholderData,
+  } = useAdminClassEvents(page, limit, turmaId);
   const deleteMutation = useDeleteEvent();
-  const deleteAttachmentMutation = useDeleteAttachment();
 
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
   const [eventToDelete, setEventToDelete] = useState<EventDTO | null>(null);
-  const [attachmentToDelete, setAttachmentToDelete] = useState<{
-    eventId: string;
-    attachment: EventAttachmentDTO;
-  } | null>(null);
 
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
@@ -78,71 +78,30 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
     }
   };
 
-  const handleDownloadAttachment = async (
-    eventId: string,
-    anexoId: string,
-    anexoNome?: string
-  ) => {
-    if (!session?.access_token) return;
-    setActionError(null);
-    setDownloadingId(anexoId);
-    try {
-      const res = await eventApi.getAttachmentDownloadUrl(
-        session.access_token,
-        eventId,
-        anexoId
-      );
-      if (res.data?.downloadUrl) {
-        triggerFileDownload(res.data.downloadUrl, anexoNome);
-      }
-    } catch {
-      setActionError('Não foi possível obter o link de download do anexo.');
-    } finally {
-      setDownloadingId(null);
-    }
-  };
-
-  const confirmDeleteAttachment = () => {
-    if (!attachmentToDelete) return;
-    deleteAttachmentMutation.mutate(
-      { eventId: attachmentToDelete.eventId, anexoId: attachmentToDelete.attachment.id },
-      {
-        onSuccess: () => {
-          setActionSuccess(
-            `Anexo "${attachmentToDelete.attachment.nomeArquivo}" excluído com sucesso.`
-          );
-          setAttachmentToDelete(null);
-          setTimeout(() => setActionSuccess(null), 4000);
-        },
-        onError: (err) => {
-          setAttachmentToDelete(null);
-          if (err instanceof ApiError) {
-            setActionError(getErrorMessage(err.code, err.message));
-          } else {
-            setActionError('Erro ao excluir anexo.');
-          }
-        },
-      }
-    );
-  };
-
   const toggleExpand = (eventId: string) => {
     setExpandedEventId((curr) => (curr === eventId ? null : eventId));
   };
 
   const events = response?.data || [];
   const total = response?.meta?.pagination?.total || 0;
-  const totalPages = response?.meta?.pagination?.totalPages || 1;
+  const paginationTotalPages = response?.meta?.pagination?.totalPages;
+  const totalPages = paginationTotalPages || 1;
+  const isPageLoading = isLoading || isPlaceholderData;
 
   useEffect(() => {
-    if (page > totalPages && totalPages > 0) {
-      setPage(totalPages);
+    if (
+      !isLoading &&
+      !isPlaceholderData &&
+      paginationTotalPages !== undefined &&
+      page > paginationTotalPages &&
+      paginationTotalPages > 0
+    ) {
+      setPage(paginationTotalPages);
     }
-  }, [page, totalPages]);
+  }, [isLoading, isPlaceholderData, paginationTotalPages, page]);
 
   // Renderizador compartilhado dos detalhes da atividade (SSOT para Desktop e Mobile)
   const renderEventDetails = (event: EventDTO) => {
-    const anexosCount = event.anexos ? event.anexos.length : 0;
     const deadline = new Date(event.dataHoraLimite).getTime();
     const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
     const isExpiredPastSevenDays = now - deadline > sevenDaysMs;
@@ -200,123 +159,35 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
           </div>
         )}
 
-        {/* Anexos Físicos */}
+        {/* Anexos Físicos Unificados via AttachmentGallery */}
         <div className="w-full">
           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 mb-2">
             <Paperclip className="w-3.5 h-3.5 text-primary" />
             Arquivos Anexados:
           </span>
 
-          {anexosCount > 0 ? (
-            <div className="space-y-3 w-full">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full">
-                {event.anexos.map((anexo) => {
-                  const isImg = isImageAttachment(anexo);
-                  const isSheet = isSpreadsheetAttachment(anexo);
-                  const isPdf = anexo.mimeType === 'application/pdf';
-                  const isDownloading = downloadingId === anexo.id;
-
-                  // Se for imagem, renderiza preview inline com Lightbox embutido
-                  if (isImg) {
-                    return (
-                      <AttachmentImagePreview
-                        key={anexo.id}
-                        eventId={event.id}
-                        anexo={anexo}
-                        canDelete={false}
-                        onDelete={() =>
-                          setAttachmentToDelete({
-                            eventId: event.id,
-                            attachment: anexo,
-                          })
-                        }
-                      />
-                    );
-                  }
-
-                  // Se for PDF ou outro arquivo, renderiza card com download e delete
-                  return (
-                    <div
-                      key={anexo.id}
-                      className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm text-xs"
-                    >
-                      <div className="flex items-center gap-2.5 overflow-hidden">
-                        <div
-                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                            isSheet
-                              ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400'
-                              : isPdf
-                              ? 'bg-rose-50 text-rose-500 dark:bg-rose-950/30 dark:text-rose-400'
-                              : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                          }`}
-                        >
-                          {isSheet ? (
-                            <FileSpreadsheet className="w-4 h-4" />
-                          ) : (
-                            <FileText className="w-4 h-4" />
-                          )}
-                        </div>
-                        <div className="overflow-hidden">
-                          <p className="font-bold text-slate-900 dark:text-white truncate">
-                            {anexo.nomeArquivo}
-                          </p>
-                          <span className="text-slate-400 text-[11px]">
-                            {formatFileSize(anexo.tamanhoBytes)}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0 ml-2">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDownloadAttachment(event.id, anexo.id, anexo.nomeArquivo);
-                          }}
-                          disabled={isDownloading}
-                          className="p-1.5 text-primary hover:bg-primary/10 rounded-lg transition-colors"
-                          title="Baixar documento"
-                        >
-                          {isDownloading ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <Download className="w-4 h-4" />
-                          )}
-                        </button>
-                        
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Aviso Mandatório de Auto-Expurgo de 7 Dias */}
-              <div className="w-full p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-slate-600 dark:text-slate-300 text-xs leading-relaxed flex items-start gap-2.5 mt-2 whitespace-normal break-words">
-                <AlertCircle className="w-4 h-4 shrink-0 text-slate-500 mt-0.5" />
-                <span className="flex-1">
-                  <strong className="font-semibold text-slate-800 dark:text-slate-100">
-                    Nota:
-                  </strong>{' '}
-                  Para otimização de armazenamento do sistema, os arquivos
-                  anexados ficam disponíveis até 7 dias após o prazo final da
-                  atividade. Após esse período, os anexos físicos são
-                  automaticamente removidos.
-                </span>
-              </div>
-            </div>
-          ) : isExpiredPastSevenDays ? (
-            <div className="w-full p-3.5 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40 text-amber-900 dark:text-amber-300 text-xs leading-relaxed flex items-start gap-2.5 whitespace-normal break-words">
-              <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-              <span className="flex-1">
-                Os anexos desta atividade foram removidos para otimização do
-                armazenamento (o prazo encerrou há mais de 7 dias).
-              </span>
-            </div>
-          ) : (
-            <p className="text-xs text-slate-400 italic">
-              Nenhum arquivo físico anexado a esta atividade.
-            </p>
-          )}
+          <AttachmentGallery
+            cacheScope="event"
+            ownerId={event.id}
+            attachments={event.anexos || []}
+            enabled={Boolean(session?.access_token)}
+            columns={2}
+            showSevenDayPurgeNotice={true}
+            isExpiredPastSevenDays={isExpiredPastSevenDays}
+            emptyMessage="Nenhum arquivo físico anexado a esta atividade."
+            getDownloadInfo={async (anexoId, disposition) => {
+              if (!session?.access_token) {
+                throw new Error('Usuário não autenticado.');
+              }
+              const res = await eventApi.getAttachmentDownloadUrl(
+                session.access_token,
+                event.id,
+                anexoId,
+                disposition
+              );
+              return res.data;
+            }}
+          />
         </div>
       </div>
     );
@@ -343,9 +214,7 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
           <h3 className="text-xl font-bold text-slate-900 dark:text-white">
             Atividades e Eventos Cadastrados
           </h3>
-          <span className="text-sm text-slate-500 font-medium">
-            Total: {total}
-          </span>
+          <span className="text-sm text-slate-500 font-medium">Total: {total}</span>
         </div>
 
         {isError && (
@@ -374,7 +243,7 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
-              {isLoading ? (
+              {isPageLoading ? (
                 Array.from({ length: 3 }).map((_, i) => (
                   <tr key={`sk-evt-${i}`} className="animate-pulse">
                     <td className="px-6 py-4">
@@ -422,7 +291,8 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
                       'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400';
 
                   const isExpanded = expandedEventId === event.id;
-                  const linksCount = (event.links ? event.links.length : 0) + (event.anexoUrl ? 1 : 0);
+                  const linksCount =
+                    (event.links ? event.links.length : 0) + (event.anexoUrl ? 1 : 0);
                   const anexosCount = event.anexos ? event.anexos.length : 0;
 
                   const deadline = new Date(event.dataHoraLimite).getTime();
@@ -436,7 +306,7 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
                           <button
                             type="button"
                             onClick={() => toggleExpand(event.id)}
-                            className="flex items-center gap-2 hover:text-primary transition-colors text-left"
+                            className="flex items-center gap-2 hover:text-primary transition-colors text-left cursor-pointer"
                             title="Clique para ver anexos e detalhes"
                           >
                             {isExpanded ? (
@@ -478,13 +348,22 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
                           </div>
                         </td>
                         <td className="px-6 py-4 font-medium text-slate-600 dark:text-slate-400">
-                          {new Date(event.dataHoraLimite).toLocaleDateString('pt-BR', {
-                            day: '2-digit',
-                            month: '2-digit',
-                            year: '2-digit',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
+                          <div className="flex flex-col">
+                            <span>
+                              {new Date(event.dataHoraLimite).toLocaleDateString('pt-BR', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                year: '2-digit',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                            {event.dataReferencia && (
+                              <span className="text-[11px] font-normal text-slate-400 mt-0.5">
+                                Passada em {formatShortDayMonth(event.dataReferencia)}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-6 py-4 text-right">
                           <div className="flex justify-end gap-2">
@@ -494,7 +373,7 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
                                 e.stopPropagation();
                                 onEdit(event);
                               }}
-                              className="p-2 text-slate-400 hover:text-primary transition-colors bg-white dark:bg-slate-800 shadow-sm rounded-lg border border-slate-200 dark:border-slate-700"
+                              className="p-2 text-slate-400 hover:text-primary transition-colors bg-white dark:bg-slate-800 shadow-sm rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer"
                               title="Editar Atividade"
                             >
                               <Pencil className="w-4 h-4" />
@@ -508,7 +387,7 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
                               disabled={
                                 deleteMutation.isPending && eventToDelete?.id === event.id
                               }
-                              className="p-2 text-slate-400 hover:text-red-500 transition-colors bg-white dark:bg-slate-800 shadow-sm rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-50"
+                              className="p-2 text-slate-400 hover:text-red-500 transition-colors bg-white dark:bg-slate-800 shadow-sm rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-50 cursor-pointer"
                               title="Excluir Atividade"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -524,9 +403,7 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
                             colSpan={5}
                             className="p-5 border-t border-b border-slate-100 dark:border-slate-800/80 whitespace-normal break-words max-w-full"
                           >
-                            <div className="w-full max-w-4xl">
-                              {renderEventDetails(event)}
-                            </div>
+                            <div className="w-full max-w-4xl">{renderEventDetails(event)}</div>
                           </td>
                         </tr>
                       )}
@@ -542,7 +419,7 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
         {/* 2. VISUALIZAÇÃO MOBILE: CARDS VERTICAIS RESPONSIVOS (block md:hidden)     */}
         {/* ========================================================================= */}
         <div className="block md:hidden">
-          {isLoading ? (
+          {isPageLoading ? (
             <div className="p-4 space-y-3">
               {Array.from({ length: 3 }).map((_, i) => (
                 <div
@@ -587,7 +464,8 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
                     'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400';
 
                 const isExpanded = expandedEventId === event.id;
-                const linksCount = (event.links ? event.links.length : 0) + (event.anexoUrl ? 1 : 0);
+                const linksCount =
+                  (event.links ? event.links.length : 0) + (event.anexoUrl ? 1 : 0);
                 const anexosCount = event.anexos ? event.anexos.length : 0;
                 const deadline = new Date(event.dataHoraLimite).getTime();
                 const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
@@ -617,6 +495,11 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
                             })}
                           </span>
                         </div>
+                        {event.dataReferencia && (
+                          <p className="text-[11px] text-slate-400 font-medium mb-1">
+                            Passada em {formatShortDayMonth(event.dataReferencia)}
+                          </p>
+                        )}
                         <h4 className="text-base font-bold text-slate-900 dark:text-white truncate">
                           {event.materia}
                         </h4>
@@ -630,7 +513,7 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
                             e.stopPropagation();
                             onEdit(event);
                           }}
-                          className="p-2 text-slate-400 hover:text-primary transition-colors bg-white dark:bg-slate-800 shadow-sm rounded-lg border border-slate-200 dark:border-slate-700"
+                          className="p-2 text-slate-400 hover:text-primary transition-colors bg-white dark:bg-slate-800 shadow-sm rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer"
                           title="Editar Atividade"
                         >
                           <Pencil className="w-4 h-4" />
@@ -642,7 +525,7 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
                             handleDelete(event);
                           }}
                           disabled={deleteMutation.isPending && eventToDelete?.id === event.id}
-                          className="p-2 text-slate-400 hover:text-red-500 transition-colors bg-white dark:bg-slate-800 shadow-sm rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-50"
+                          className="p-2 text-slate-400 hover:text-red-500 transition-colors bg-white dark:bg-slate-800 shadow-sm rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-50 cursor-pointer"
                           title="Excluir Atividade"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -675,7 +558,7 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
                       <button
                         type="button"
                         onClick={() => toggleExpand(event.id)}
-                        className="w-full flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-primary transition-colors py-1"
+                        className="w-full flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-primary transition-colors py-1 cursor-pointer"
                       >
                         <span>
                           {isExpanded ? 'Ocultar detalhes e anexos' : 'Ver detalhes e anexos'}
@@ -688,7 +571,7 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
                       </button>
                     </div>
 
-                    {/* Área Expandida Mobile (w-full e overflow-x-hidden) */}
+                    {/* Área Expandida Mobile */}
                     {isExpanded && (
                       <div className="mt-3 pt-3 border-t border-dashed border-slate-200 dark:border-slate-700/60 w-full overflow-x-hidden animate-in fade-in duration-150">
                         {renderEventDetails(event)}
@@ -707,8 +590,8 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
             <button
               type="button"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page <= 1}
-              className="px-4 py-2 text-sm font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 disabled:cursor-not-allowed hover:text-slate-900 dark:hover:text-white transition-colors flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm disabled:shadow-none"
+              disabled={page <= 1 || isPlaceholderData}
+              className="px-4 py-2 text-sm font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 disabled:cursor-not-allowed hover:text-slate-900 dark:hover:text-white transition-colors flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm disabled:shadow-none cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
               Anterior
@@ -725,8 +608,8 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
             <button
               type="button"
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
-              className="px-4 py-2 text-sm font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 disabled:cursor-not-allowed hover:text-slate-900 dark:hover:text-white transition-colors flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm disabled:shadow-none"
+              disabled={page >= totalPages || isPlaceholderData}
+              className="px-4 py-2 text-sm font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 disabled:cursor-not-allowed hover:text-slate-900 dark:hover:text-white transition-colors flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm disabled:shadow-none cursor-pointer"
             >
               Próxima
               <ChevronRight className="w-4 h-4" />
@@ -744,17 +627,6 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
         confirmText="Excluir Atividade"
         onConfirm={confirmDelete}
         onCancel={() => setEventToDelete(null)}
-      />
-
-      <ConfirmModal
-        isOpen={!!attachmentToDelete}
-        title="Excluir Anexo"
-        message={`Tem certeza que deseja excluir o anexo "${attachmentToDelete?.attachment.nomeArquivo}"? O arquivo será removido do armazenamento da turma imediatamente.`}
-        isDestructive={true}
-        isLoading={deleteAttachmentMutation.isPending}
-        confirmText="Excluir Anexo"
-        onConfirm={confirmDeleteAttachment}
-        onCancel={() => setAttachmentToDelete(null)}
       />
     </>
   );

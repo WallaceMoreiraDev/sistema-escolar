@@ -21,6 +21,7 @@ export const MOCK_CLASS_EVENTS: ClassEvent[] = Array.from({ length: 20 }).map((_
     materia: ['Matemática', 'Física', 'Desenvolvimento de Sistemas', 'Banco de Dados', 'Inglês', 'Química'][i % 6],
     categoria: (['Prova', 'Trabalho', 'Tarefa'] as const)[i % 3],
     dataHoraLimite: date.toISOString(),
+    dataReferencia: null,
     descricao: `Descrição detalhada do evento ${i + 1}. Estudar capítulos e preparar material.`,
     anexoUrl: null,
     links: [],
