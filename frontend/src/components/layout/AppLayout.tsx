@@ -2,6 +2,7 @@ import { Outlet, Link, useLocation } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import {
   Bell,
+  Gift,
   LogOut,
   Sparkles,
   LayoutDashboard,
@@ -22,6 +23,11 @@ import { PWAInstallGuideModal } from '../ui/PWAInstallGuideModal';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { WelcomeModal } from '@/features/dashboard/components/WelcomeModal';
 import { ProfileModal } from './ProfileModal';
+import { WhatsNewModal } from './WhatsNewModal';
+import {
+  hasSeenCurrentWhatsNew,
+  markCurrentWhatsNewAsSeen,
+} from '@/utils/whatsNewStorage';
 
 // === CONSTANTES DOS LINKS PARA REUTILIZAR ===
 const NAV_LINKS = [
@@ -37,6 +43,7 @@ const ADMIN_LINKS = [
 
 interface SidebarProps {
   onOpenWelcome: () => void;
+  onOpenWhatsNew: () => void;
   onOpenProfile: () => void;
   onOpenInstall: () => void;
   onLogout: () => void;
@@ -46,6 +53,7 @@ interface SidebarProps {
 
 interface MobileNavProps {
   onOpenWelcome: () => void;
+  onOpenWhatsNew: () => void;
   onOpenProfile: () => void;
   onOpenInstall: () => void;
   onLogout: () => void;
@@ -57,6 +65,7 @@ interface MobileNavProps {
 // === SIDEBAR DESKTOP ===
 export function Sidebar({
   onOpenWelcome,
+  onOpenWhatsNew,
   onOpenProfile,
   onOpenInstall,
   onLogout,
@@ -201,6 +210,14 @@ export function Sidebar({
             <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
             <span>Sobre o Prumo & Boas-Vindas</span>
           </button>
+          <button
+            type="button"
+            onClick={onOpenWhatsNew}
+            className="w-full text-[11px] font-medium text-slate-400 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors flex items-center justify-center gap-1.5 py-1 cursor-pointer"
+          >
+            <Gift className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span>Novidades da versão</span>
+          </button>
           <Link
             to="/privacidade"
             className="text-[11px] font-medium text-slate-400 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors flex items-center justify-center gap-1 py-1"
@@ -216,6 +233,7 @@ export function Sidebar({
 // === NAVEGAÇÃO MOBILE (BOTTOM BAR + DRAWER) ===
 export function MobileNav({
   onOpenWelcome,
+  onOpenWhatsNew,
   onOpenProfile,
   onOpenInstall,
   onLogout,
@@ -440,6 +458,17 @@ export function MobileNav({
               <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
               <span>Sobre o Prumo & Boas-Vindas</span>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsDrawerOpen(false);
+                onOpenWhatsNew();
+              }}
+              className="w-full text-[11px] font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors flex items-center justify-center gap-1.5 py-1 cursor-pointer"
+            >
+              <Gift className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span>Novidades da versão</span>
+            </button>
             <Link
               to="/privacidade"
               className="text-[11px] font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors flex items-center justify-center gap-1 py-1"
@@ -464,6 +493,26 @@ export function AppLayout() {
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isInstallGuideOpen, setIsInstallGuideOpen] = useState(false);
+  const [isManualWhatsNewOpen, setIsManualWhatsNewOpen] = useState(false);
+  const [hasDismissedAutoWhatsNew, setHasDismissedAutoWhatsNew] = useState<boolean>(
+    hasSeenCurrentWhatsNew
+  );
+
+  const shouldAutoOpenWhatsNew =
+    user?.onboardingConcluido === true &&
+    !hasDismissedAutoWhatsNew &&
+    !isWelcomeModalOpen &&
+    !isProfileModalOpen &&
+    !isLogoutModalOpen &&
+    !isInstallGuideOpen;
+
+  const isWhatsNewOpen = isManualWhatsNewOpen || shouldAutoOpenWhatsNew;
+
+  const handleCloseWhatsNew = () => {
+    markCurrentWhatsNewAsSeen();
+    setHasDismissedAutoWhatsNew(true);
+    setIsManualWhatsNewOpen(false);
+  };
 
   const firstName = user?.nome?.trim().split(/\s+/)[0] || 'Aluno';
   const userInitials = (user?.nome || 'Aluno').substring(0, 2).toUpperCase();
@@ -486,6 +535,7 @@ export function AppLayout() {
     <div className="min-h-screen bg-slate-50/30 dark:bg-slate-950/60 flex flex-col md:flex-row overflow-x-hidden pb-20 md:pb-0">
       <Sidebar
         onOpenWelcome={() => setIsWelcomeModalOpen(true)}
+        onOpenWhatsNew={() => setIsManualWhatsNewOpen(true)}
         onOpenProfile={() => setIsProfileModalOpen(true)}
         onOpenInstall={() => void handleOpenInstall()}
         onLogout={() => setIsLogoutModalOpen(true)}
@@ -494,6 +544,7 @@ export function AppLayout() {
       />
       <MobileNav
         onOpenWelcome={() => setIsWelcomeModalOpen(true)}
+        onOpenWhatsNew={() => setIsManualWhatsNewOpen(true)}
         onOpenProfile={() => setIsProfileModalOpen(true)}
         onOpenInstall={() => void handleOpenInstall()}
         onLogout={() => setIsLogoutModalOpen(true)}
@@ -572,6 +623,11 @@ export function AppLayout() {
       <WelcomeModal
         isOpen={isWelcomeModalOpen}
         onClose={() => setIsWelcomeModalOpen(false)}
+      />
+
+      <WhatsNewModal
+        isOpen={isWhatsNewOpen}
+        onClose={handleCloseWhatsNew}
       />
 
       <ProfileModal
