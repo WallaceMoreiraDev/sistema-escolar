@@ -9,9 +9,13 @@ export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 2, // 2 minutos de cache
-      gcTime: 1000 * 60 * 10, // 10 minutos de retenção
+      gcTime: 1000 * 60 * 60 * 24 * 7, // 7 dias de retenção para leitura offline
+      networkMode: 'offlineFirst',
       refetchOnWindowFocus: false, // Desativa refetches fantasmas ao alternar de aba no celular
       retry: (failureCount, error) => {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          return false;
+        }
         if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
           return false;
         }
@@ -20,12 +24,6 @@ export const queryClient = new QueryClient({
     },
   },
 });
-
-// Trava estrita de inicialização no Tema Claro Oficial
-if (typeof document !== 'undefined') {
-  document.documentElement.classList.remove('dark');
-  document.documentElement.removeAttribute('data-theme');
-}
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

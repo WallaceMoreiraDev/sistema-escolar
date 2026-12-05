@@ -66,7 +66,7 @@ export function CrowdfundingBanner() {
           
           <button 
             onClick={() => setIsPixOpen(true)}
-            className="whitespace-nowrap px-6 py-3 bg-slate-900 dark:bg-white dark:text-slate-900 hover:bg-slate-800 text-white rounded-xl shadow-lg shadow-slate-900/20 font-medium transition-all hover:scale-105 active:scale-95"
+            className="whitespace-nowrap px-6 py-3 bg-slate-900 dark:bg-slate-100 dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-white text-white rounded-xl shadow-lg shadow-slate-900/20 font-medium transition-all hover:scale-105 active:scale-95"
           >
             Fazer PIX Voluntário
           </button>

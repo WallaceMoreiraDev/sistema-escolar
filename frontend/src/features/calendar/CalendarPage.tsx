@@ -824,10 +824,10 @@ export function CalendarPage() {
 
                   {/* Popover (Desktop) */}
                   {isFilterOpen && (
-                    <div
-                      data-filter-container="true"
-                      className="hidden sm:block absolute right-0 top-full mt-2 w-80 p-5 rounded-2xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 z-50 ring-1 ring-black/5 animate-in fade-in zoom-in-95 duration-150"
-                    >
+                      <div
+                        data-filter-container="true"
+                        className="hidden sm:block absolute right-0 top-full mt-2 w-80 p-5 rounded-2xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 z-50 ring-1 ring-black/5 dark:ring-white/5 animate-in fade-in zoom-in-95 duration-150"
+                      >
                       {renderFilterContent()}
                     </div>
                   )}
@@ -1234,7 +1234,7 @@ export function CalendarPage() {
                 {isFilterOpen && (
                   <div
                     data-filter-container="true"
-                    className="hidden sm:block absolute right-0 top-full mt-2 w-80 p-5 rounded-2xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 z-50 ring-1 ring-black/5 animate-in fade-in zoom-in-95 duration-150"
+                    className="hidden sm:block absolute right-0 top-full mt-2 w-80 p-5 rounded-2xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 z-50 ring-1 ring-black/5 dark:ring-white/5 animate-in fade-in zoom-in-95 duration-150"
                   >
                     {renderFilterContent()}
                   </div>
@@ -1723,11 +1723,11 @@ export function CalendarPage() {
                           <button
                             onClick={() => setMobilePage((p) => Math.max(1, p - 1))}
                             disabled={mobilePage === 1}
-                            className="px-3 py-1.5 text-xs font-bold text-slate-600 disabled:opacity-30 hover:text-slate-900 transition-colors cursor-pointer"
+                            className="px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
                           >
                             &larr; Anterior
                           </button>
-                          <span className="text-xs font-bold text-slate-500">
+                          <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
                             Página{' '}
                             <span className="text-slate-900 dark:text-white">
                               {mobilePage}
@@ -1739,7 +1739,7 @@ export function CalendarPage() {
                               setMobilePage((p) => Math.min(totalPages, p + 1))
                             }
                             disabled={mobilePage === totalPages}
-                            className="px-3 py-1.5 text-xs font-bold text-slate-600 disabled:opacity-30 hover:text-slate-900 transition-colors cursor-pointer"
+                            className="px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
                           >
                             Próxima &rarr;
                           </button>

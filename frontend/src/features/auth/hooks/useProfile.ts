@@ -13,8 +13,8 @@ export function useUpdateProfile() {
     },
     onSuccess: (updatedUser) => {
       // Atualiza o cache imediatamente para que redirecionamentos pós-onboarding vejam onboardingConcluido=true
-      if (session?.access_token) {
-        queryClient.setQueryData(['me', session.access_token], updatedUser);
+      if (session?.user?.id) {
+        queryClient.setQueryData(['me', session.user.id], updatedUser);
       }
       // Força a sincronização em segundo plano dos dados do usuário logado
       queryClient.invalidateQueries({ queryKey: ['me'] });

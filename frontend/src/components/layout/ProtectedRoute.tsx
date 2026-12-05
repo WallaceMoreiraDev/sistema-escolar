@@ -60,7 +60,7 @@ export function ProtectedRoute() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 py-8">
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-8">
         <RouteLoadingSkeleton />
       </div>
     );
@@ -71,12 +71,12 @@ export function ProtectedRoute() {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
-  // Se há sessão mas ocorreu erro ao conectar à API (ex: servidor offline ou erro de rede)
-  if (isError) {
+  // Se há sessão mas ocorreu erro ao conectar à API e não há perfil em cache offline
+  if (isError && !user) {
     const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
 
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-slate-50 dark:bg-slate-900">
+      <div className="min-h-screen flex items-center justify-center p-4 bg-slate-50 dark:bg-slate-950">
         <div className="w-full max-w-md p-6 sm:p-8 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-800/80 backdrop-blur-md shadow-xl flex flex-col items-center text-center animate-in fade-in zoom-in-95 duration-200">
           <div className="w-14 h-14 rounded-2xl bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400 flex items-center justify-center mb-4 ring-8 ring-red-50/50 dark:ring-red-950/20">
             {isOffline ? <WifiOff className="w-7 h-7" /> : <AlertCircle className="w-7 h-7" />}
@@ -132,7 +132,7 @@ export function ProtectedRoute() {
       // Prioridade 2: destino pós-login salvo (evita flash da Dashboard antes do redirect)
       if (peekedPostLoginRedirect && peekedPostLoginRedirect !== currentFullPath) {
         return (
-          <div className="min-h-screen bg-slate-50 dark:bg-slate-900 py-8">
+          <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-8">
             <RouteLoadingSkeleton />
           </div>
         );

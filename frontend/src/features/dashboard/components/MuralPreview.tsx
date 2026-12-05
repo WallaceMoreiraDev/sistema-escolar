@@ -37,7 +37,7 @@ export function MuralPreview() {
             </div>
           ))
         ) : notices.length === 0 ? (
-          <div className="col-span-full p-8 text-center text-slate-500 glass-card rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 font-medium">
+          <div className="col-span-full p-8 text-center text-slate-500 dark:text-slate-400 glass-card rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 font-medium">
             Nenhum aviso escolar recente no momento.
           </div>
         ) : (
@@ -62,7 +62,7 @@ export function MuralPreview() {
                 <h4 className="font-bold text-slate-900 dark:text-white line-clamp-1 mb-2 group-hover:text-primary transition-colors">
                   {notice.titulo}
                 </h4>
-                <p className="text-sm text-slate-500 line-clamp-2 mb-4">
+                <p className="text-sm text-slate-500 dark:text-slate-400 line-clamp-2 mb-4">
                   {notice.mensagem}
                 </p>
                 

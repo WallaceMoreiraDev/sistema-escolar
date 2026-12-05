@@ -3,6 +3,7 @@ import { EventRepository } from '../repositories/eventRepository';
 import { UserRepository } from '../repositories/userRepository';
 import { EventService } from '../services/eventService';
 import { ModerationService } from '../services/moderationService';
+import { PushDispatcherService } from '../services/pushDispatcherService';
 import { validateEnv } from '../env';
 import {
   EventDTOConverter,
@@ -127,6 +128,48 @@ export class EventController {
 
     const rawEvent = await service.createEvent(user.id, body, query.turmaId);
     const dto = EventDTOConverter.toDTO(rawEvent);
+
+    // Disparo assíncrono não-bloqueante de Web Push (jamais pode impactar a criação do evento)
+    const dispatcher = PushDispatcherService.fromEnv(env);
+    if (dispatcher) {
+      const dispatchTask = dispatcher
+        .dispatchNewEventNotification(
+          {
+            id: rawEvent.id,
+            turma_id: rawEvent.turma_id,
+            materia: rawEvent.materia,
+            categoria: rawEvent.categoria,
+            data_hora_limite: rawEvent.data_hora_limite,
+            descricao: rawEvent.descricao,
+            grupo_destinatario: rawEvent.grupo_destinatario,
+          },
+          user.id
+        )
+        .then((stats) => {
+          console.info(
+            JSON.stringify({
+              event: 'push_new_event_dispatched',
+              sentCount: stats.sentCount,
+              expiredRemovedCount: stats.expiredRemovedCount,
+              failedCount: stats.failedCount,
+            })
+          );
+        })
+        .catch((error) => {
+          console.error(
+            JSON.stringify({
+              event: 'push_new_event_failed',
+              errorName: error instanceof Error ? error.name : 'UnknownError',
+            })
+          );
+        });
+
+      try {
+        c.executionCtx.waitUntil(dispatchTask);
+      } catch {
+        void dispatchTask;
+      }
+    }
 
     const response: ApiResponse<EventDTO> = {
       success: true,

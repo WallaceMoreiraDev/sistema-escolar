@@ -95,18 +95,18 @@ export function ClassSidebar() {
                 type="button"
                 onClick={() => setLinksPage(p => Math.max(1, p - 1))}
                 disabled={currentLinksPage === 1}
-                className="px-2 py-1 text-[10px] font-bold text-slate-600 disabled:opacity-30 hover:text-slate-900 transition-colors cursor-pointer"
+                className="px-2 py-1 text-[10px] font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
               >
                 &larr; Ant
               </button>
-              <span className="text-[10px] font-bold text-slate-500">
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
                 Página {currentLinksPage} de {linksTotalPages}
               </span>
               <button 
                 type="button"
                 onClick={() => setLinksPage(p => Math.min(linksTotalPages, p + 1))}
                 disabled={currentLinksPage === linksTotalPages}
-                className="px-2 py-1 text-[10px] font-bold text-slate-600 disabled:opacity-30 hover:text-slate-900 transition-colors cursor-pointer"
+                className="px-2 py-1 text-[10px] font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
               >
                 Próx &rarr;
               </button>
@@ -189,18 +189,18 @@ export function ClassSidebar() {
                 type="button"
                 onClick={() => setMembersPage(p => Math.max(1, p - 1))}
                 disabled={membersPage === 1}
-                className="px-3 py-1.5 text-xs font-bold text-slate-600 disabled:opacity-30 hover:text-slate-900 transition-colors cursor-pointer"
+                className="px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
               >
                 &larr; Anterior
               </button>
-              <span className="text-xs font-bold text-slate-500">
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
                 Página <span className="text-slate-900 dark:text-white">{membersPage}</span> de {membersTotalPages}
               </span>
               <button 
                 type="button"
                 onClick={() => setMembersPage(p => Math.min(membersTotalPages, p + 1))}
                 disabled={membersPage === membersTotalPages}
-                className="px-3 py-1.5 text-xs font-bold text-slate-600 disabled:opacity-30 hover:text-slate-900 transition-colors cursor-pointer"
+                className="px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
               >
                 Próxima &rarr;
               </button>

@@ -1,9 +1,16 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { Session } from '@supabase/supabase-js';
 import { supabase } from '../../../lib/supabase';
 import { UserProfileDTO, SubgrupoTurma } from '@shared/types';
 import { authApi } from '../api/authApi';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  clearOfflineCache,
+  hydrateOfflineSnapshot,
+  isPersistableOfflineQueryKey,
+  saveOfflineSnapshot,
+} from '@/utils/offlineCache';
+import { unsubscribeCurrentDevicePushSafely } from '@/features/notifications/api/notificationApi';
 
 interface AuthContextType {
   session: Session | null;
@@ -30,22 +37,87 @@ const AuthContext = createContext<AuthContextType>({
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
+  const [hydratedUserId, setHydratedUserId] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const persistTimerRef = useRef<number | null>(null);
+
+  const userId = session?.user?.id ?? null;
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setIsInitializing(false);
-    });
+    let isMounted = true;
+    let authEventReceived = false;
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (!isMounted) return;
+      authEventReceived = true;
+      setSession(nextSession);
+
+      if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+        setIsInitializing(false);
+      }
     });
 
-    return () => subscription.unsubscribe();
+    void supabase.auth
+      .getSession()
+      .then(({ data: { session: currentSession } }) => {
+        if (!isMounted) return;
+        if (!authEventReceived) {
+          setSession(currentSession);
+        }
+        setIsInitializing(false);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        setIsInitializing(false);
+      });
+
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
   }, []);
+
+  // Hidratação segura do cache offline (IndexedDB) escopada por userId + sincronização contínua com debounce
+  useEffect(() => {
+    if (!userId) {
+      return;
+    }
+
+    let isCancelled = false;
+
+    void hydrateOfflineSnapshot(userId, queryClient).finally(() => {
+      if (!isCancelled) {
+        setHydratedUserId(userId);
+      }
+    });
+
+    const unsubscribeCache = queryClient.getQueryCache().subscribe((event) => {
+      if (!event?.query) return;
+      if (!isPersistableOfflineQueryKey(event.query.queryKey)) return;
+      if (event.query.state.status !== 'success') return;
+
+      if (persistTimerRef.current !== null) {
+        window.clearTimeout(persistTimerRef.current);
+      }
+
+      persistTimerRef.current = window.setTimeout(() => {
+        void saveOfflineSnapshot(userId, queryClient);
+      }, 800);
+    });
+
+    return () => {
+      isCancelled = true;
+      unsubscribeCache();
+      if (persistTimerRef.current !== null) {
+        window.clearTimeout(persistTimerRef.current);
+        persistTimerRef.current = null;
+      }
+    };
+  }, [userId, queryClient]);
+
+  const isHydratingOffline = Boolean(userId) && hydratedUserId !== userId;
 
   const {
     data: user,
@@ -53,50 +125,64 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     isError,
     error,
   } = useQuery({
-    queryKey: ['me', session?.access_token],
+    queryKey: ['me', userId],
     queryFn: () => authApi.getMe(session!.access_token),
-    enabled: !!session?.access_token,
+    enabled: !!session?.access_token && !isHydratingOffline,
     retry: false,
     staleTime: 1000 * 60 * 5,
   });
 
   const signOut = useCallback(async () => {
+    const currentAccessToken = session?.access_token;
+
+    try {
+      // 1. Tenta desinscrever Web Push deste dispositivo (timeout curto para não travar offline)
+      await unsubscribeCurrentDevicePushSafely(currentAccessToken);
+    } catch {
+      // Ignora falhas de rede no unsubscribe
+    }
+
     try {
       await supabase.auth.signOut();
     } finally {
+      // 2. Limpa integralmente IndexedDB e Cache API de imagens (LGPD)
+      await clearOfflineCache();
+      // 3. Limpa sessão e cache em memória
       setSession(null);
+      setHydratedUserId(null);
       queryClient.clear();
     }
-  }, [queryClient]);
+  }, [session?.access_token, queryClient]);
 
   const updateSubgrupo = useCallback(
     async (subgrupo: SubgrupoTurma): Promise<UserProfileDTO> => {
-      if (!session?.access_token) {
+      if (!session?.access_token || !userId) {
         throw new Error('Usuário não autenticado.');
       }
 
       // Atualização otimista imediata no cache de 'me'
-      queryClient.setQueryData<UserProfileDTO>(
-        ['me', session.access_token],
-        (old) => (old ? { ...old, subgrupoTurma: subgrupo } : old)
+      queryClient.setQueryData<UserProfileDTO>(['me', userId], (old) =>
+        old ? { ...old, subgrupoTurma: subgrupo } : old
       );
 
       try {
         const updatedUser = await authApi.updateSubgrupo(session.access_token, subgrupo);
-        queryClient.setQueryData(['me', session.access_token], updatedUser);
+        queryClient.setQueryData(['me', userId], updatedUser);
         return updatedUser;
       } catch (err) {
-        queryClient.invalidateQueries({ queryKey: ['me', session.access_token] });
+        queryClient.invalidateQueries({ queryKey: ['me', userId] });
         throw err;
       }
     },
-    [session?.access_token, queryClient]
+    [session, userId, queryClient]
   );
 
-  const isLoading = isInitializing || (!!session && isUserLoading);
+  const isLoading = isInitializing || isHydratingOffline || (!!session && isUserLoading && !user);
 
   return (
-    <AuthContext.Provider value={{ session, user, isLoading, isError, error, signOut, updateSubgrupo }}>
+    <AuthContext.Provider
+      value={{ session, user, isLoading, isError, error, signOut, updateSubgrupo }}
+    >
       {children}
     </AuthContext.Provider>
   );

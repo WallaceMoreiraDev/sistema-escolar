@@ -6,3 +6,4 @@ export * from './onboardingSchema';
 export * from './fundingSchema';
 export * from './userSchema';
 export * from './attachmentSchema';
+export * from './notificationSchema';

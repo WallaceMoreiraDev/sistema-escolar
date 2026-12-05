@@ -14,9 +14,14 @@ import { eventRoutes } from "./routes/eventRoutes";
 import { linkRoutes } from "./routes/linkRoutes";
 import { adminRoutes } from "./routes/adminRoutes";
 import { fundingRoutes } from "./routes/fundingRoutes";
+import { notificationRoutes } from "./routes/notificationRoutes";
 import { EventRepository } from "./repositories/eventRepository";
 import { UserRepository } from "./repositories/userRepository";
 import { EventService } from "./services/eventService";
+import { PushDispatcherService } from "./services/pushDispatcherService";
+
+const CRON_ATTACHMENT_PURGE = "0 6 * * *";
+const CRON_EVE_REMINDERS = "0 22 * * *";
 
 // Define the Bindings (Env Vars) and Variables (Context State) for the app
 type AppBindings = {
@@ -51,9 +56,10 @@ app.route("/api/turmas/links", linkRoutes);
 app.route("/api/turmas", classRoutes);
 app.route("/api/admin", adminRoutes);
 app.route("/api/financiamento", fundingRoutes);
+app.route("/api/notificacoes", notificationRoutes);
 
 /**
- * Executa a rotina agendada diária de manutenção e auto-expurgo multi-bucket de anexos.
+ * Executa a rotina agendada diária de manutenção e auto-expurgo multi-bucket de anexos (06:00 UTC / 03:00 BRT).
  *
  * JUSTIFICATIVA DE USO DE `SUPABASE_SERVICE_ROLE_KEY` (GEMINI.md Seção 2):
  * Este background job não possui contexto de sessão HTTP de usuário autenticado.
@@ -129,6 +135,67 @@ async function runScheduledAttachmentPurge(
   }
 }
 
+/**
+ * Executa a rotina agendada diária de lembretes de véspera via Web Push (22:00 UTC / 19:00 BRT).
+ *
+ * JUSTIFICATIVA DE USO DE `SUPABASE_SERVICE_ROLE_KEY` (GEMINI.md Seção 2):
+ * Este background job consulta eventos do dia seguinte, reserva idempotência em
+ * `notificacao_lembretes_enviados` e invoca a RPC interna `buscar_subscriptions_evento`
+ * sem contexto HTTP de usuário, jamais expondo dados ou chaves de terceiros.
+ */
+async function runScheduledEveReminders(
+  controller: ScheduledController,
+  env: EnvConfig
+): Promise<void> {
+  let parsedEnv: EnvConfig;
+  try {
+    parsedEnv = validateEnv(env);
+  } catch {
+    console.warn(
+      JSON.stringify({
+        event: "cron_lembretes_vespera_skipped",
+        reason: "INVALID_ENV_CONFIG",
+        cron: controller.cron,
+      })
+    );
+    return;
+  }
+
+  const dispatcher = PushDispatcherService.fromEnv(parsedEnv);
+  if (!dispatcher) {
+    console.warn(
+      JSON.stringify({
+        event: "cron_lembretes_vespera_skipped",
+        reason: "MISSING_PUSH_OR_SERVICE_ROLE_CONFIG",
+        cron: controller.cron,
+      })
+    );
+    return;
+  }
+
+  try {
+    const stats = await dispatcher.dispatchEveReminders();
+
+    console.info(
+      JSON.stringify({
+        event: "cron_lembretes_vespera_completed",
+        cron: controller.cron,
+        eventsChecked: stats.eventsChecked,
+        remindersSent: stats.remindersSent,
+        expiredCleaned: stats.expiredCleaned,
+      })
+    );
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "cron_lembretes_vespera_failed",
+        cron: controller.cron,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      })
+    );
+  }
+}
+
 export default {
   fetch: app.fetch,
   async scheduled(
@@ -136,6 +203,21 @@ export default {
     env: EnvConfig,
     ctx: ExecutionContext
   ): Promise<void> {
-    ctx.waitUntil(runScheduledAttachmentPurge(controller, env));
+    if (controller.cron === CRON_ATTACHMENT_PURGE) {
+      ctx.waitUntil(runScheduledAttachmentPurge(controller, env));
+      return;
+    }
+
+    if (controller.cron === CRON_EVE_REMINDERS) {
+      ctx.waitUntil(runScheduledEveReminders(controller, env));
+      return;
+    }
+
+    console.warn(
+      JSON.stringify({
+        event: "cron_unknown_schedule",
+        cron: controller.cron,
+      })
+    );
   },
 };

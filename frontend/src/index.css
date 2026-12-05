@@ -4,6 +4,8 @@
 
 @layer base {
   :root {
+    color-scheme: light;
+
     --background: 230 25% 98%;
     --foreground: 224 71% 4%;
 
@@ -36,32 +38,34 @@
   }
 
   .dark {
-    --background: 222.2 84% 4.9%; /* Slate dark */
+    color-scheme: dark;
+
+    --background: 222.2 47.4% 6.5%; /* Slate 950 profundo sem preto absoluto */
     --foreground: 210 40% 98%;
 
-    --card: 222.2 84% 4.9%;
+    --card: 222.2 47.4% 11.2%; /* Slate 900 para destaque de superfícies */
     --card-foreground: 210 40% 98%;
 
-    --popover: 222.2 84% 4.9%;
+    --popover: 222.2 47.4% 11.2%;
     --popover-foreground: 210 40% 98%;
 
     --primary: 0 72% 51%; /* Red */
     --primary-foreground: 210 40% 98%;
 
-    --secondary: 217.2 32.6% 17.5%;
+    --secondary: 217.2 32.6% 17.5%; /* Slate 800 */
     --secondary-foreground: 210 40% 98%;
 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: 217.2 32.6% 15.5%;
+    --muted-foreground: 215 20.2% 68%;
 
     --accent: 217.2 32.6% 17.5%;
     --accent-foreground: 210 40% 98%;
 
-    --destructive: 0 62.8% 30.6%;
+    --destructive: 0 62.8% 45%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
+    --border: 217.2 32.6% 17.5%; /* Slate 800 */
+    --input: 217.2 32.6% 19.5%;
     --ring: 0 72% 51%;
   }
 }
@@ -73,23 +77,32 @@
   body {
     @apply bg-background text-foreground font-sans antialiased selection:bg-primary/30;
     /* Premium animated mesh gradient background */
-    background-image: 
-      radial-gradient(at 0% 0%, hsla(253,16%,7%,0.03) 0, transparent 50%), 
-      radial-gradient(at 50% 0%, hsla(225,39%,30%,0.03) 0, transparent 50%), 
-      radial-gradient(at 100% 0%, hsla(339,49%,30%,0.03) 0, transparent 50%);
+    background-image:
+      radial-gradient(at 0% 0%, hsla(253, 16%, 7%, 0.03) 0, transparent 50%),
+      radial-gradient(at 50% 0%, hsla(225, 39%, 30%, 0.03) 0, transparent 50%),
+      radial-gradient(at 100% 0%, hsla(339, 49%, 30%, 0.03) 0, transparent 50%);
+    background-attachment: fixed;
+  }
+  .dark body {
+    /* Mesh gradient escuro sutil (slate, primary e indigo) para dar profundidade ao Glassmorphism */
+    background-image:
+      radial-gradient(at 0% 0%, hsla(222, 47%, 22%, 0.35) 0, transparent 55%),
+      radial-gradient(at 55% 0%, hsla(0, 72%, 45%, 0.1) 0, transparent 50%),
+      radial-gradient(at 100% 10%, hsla(239, 60%, 35%, 0.16) 0, transparent 55%),
+      radial-gradient(at 50% 100%, hsla(217, 33%, 17%, 0.4) 0, transparent 60%);
     background-attachment: fixed;
   }
 }
 
 /* Premium Glassmorphism Utilities */
 .glass {
-  @apply bg-white/60 backdrop-blur-xl border border-white/40 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:bg-black/40 dark:border-white/10 dark:shadow-[0_8px_30px_rgb(0,0,0,0.1)];
+  @apply bg-white/60 backdrop-blur-xl border border-white/40 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:bg-slate-900/65 dark:border-slate-700/50 dark:shadow-[0_8px_30px_rgb(0,0,0,0.35)];
 }
 
 .glass-card {
-  @apply glass rounded-2xl hover:-translate-y-1 hover:shadow-[0_15px_40px_rgb(0,0,0,0.08)] transition-all duration-300;
+  @apply glass rounded-2xl hover:-translate-y-1 hover:shadow-[0_15px_40px_rgb(0,0,0,0.08)] dark:hover:border-slate-600/70 dark:hover:shadow-[0_15px_40px_rgb(0,0,0,0.45)] transition-all duration-300;
 }
 
 .glass-panel {
-  @apply bg-white/80 backdrop-blur-2xl border border-white/50 shadow-[0_8px_30px_rgb(0,0,0,0.06)];
+  @apply bg-white/80 backdrop-blur-2xl border border-white/50 shadow-[0_8px_30px_rgb(0,0,0,0.06)] dark:bg-slate-900/90 dark:border-slate-700/60 dark:shadow-[0_16px_48px_rgb(0,0,0,0.55)];
 }

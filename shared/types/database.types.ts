@@ -300,6 +300,78 @@ export type Database = {
           },
         ]
       }
+      notificacao_lembretes_enviados: {
+        Row: {
+          enviado_em: string
+          evento_id: string
+          id: string
+          tipo_lembrete: string
+          total_destinatarios: number
+        }
+        ComputedFields: never
+        Insert: {
+          enviado_em?: string
+          evento_id: string
+          id?: string
+          tipo_lembrete: string
+          total_destinatarios?: number
+        }
+        Update: {
+          enviado_em?: string
+          evento_id?: string
+          id?: string
+          tipo_lembrete?: string
+          total_destinatarios?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notificacao_lembretes_enviados_evento_id_fkey"
+            columns: ["evento_id"]
+            isOneToOne: false
+            referencedRelation: "eventos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notificacao_preferencias: {
+        Row: {
+          avisos_gerais: boolean
+          lembretes_vespera: boolean
+          novas_atividades: boolean
+          oportunidades: boolean
+          updated_at: string
+          user_id: string
+          votacoes: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          avisos_gerais?: boolean
+          lembretes_vespera?: boolean
+          novas_atividades?: boolean
+          oportunidades?: boolean
+          updated_at?: string
+          user_id?: string
+          votacoes?: boolean
+        }
+        Update: {
+          avisos_gerais?: boolean
+          lembretes_vespera?: boolean
+          novas_atividades?: boolean
+          oportunidades?: boolean
+          updated_at?: string
+          user_id?: string
+          votacoes?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notificacao_preferencias_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pedidos_turma: {
         Row: {
           ano: Database["public"]["Enums"]["ano_type"]
@@ -339,6 +411,57 @@ export type Database = {
           {
             foreignKeyName: "pedidos_turma_usuario_id_fkey"
             columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          id: string
+          is_pwa_standalone: boolean
+          last_used_at: string | null
+          p256dh: string
+          plataforma: string
+          updated_at: string
+          user_agent: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          is_pwa_standalone?: boolean
+          last_used_at?: string | null
+          p256dh: string
+          plataforma?: string
+          updated_at?: string
+          user_agent?: string | null
+          user_id?: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          is_pwa_standalone?: boolean
+          last_used_at?: string | null
+          p256dh?: string
+          plataforma?: string
+          updated_at?: string
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_subscriptions_user_id_fkey"
+            columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "usuarios"
             referencedColumns: ["id"]
@@ -493,6 +616,32 @@ export type Database = {
         }
         Returns: string
       }
+      buscar_subscriptions_aviso_geral: {
+        Args: { p_autor_id?: string }
+        Returns: {
+          auth: string
+          endpoint: string
+          p256dh: string
+          subscription_id: string
+          user_id: string
+        }[]
+      }
+      buscar_subscriptions_evento: {
+        Args: {
+          p_autor_id?: string
+          p_evento_id?: string
+          p_grupo_destinatario: string
+          p_tipo: string
+          p_turma_id: string
+        }
+        Returns: {
+          auth: string
+          endpoint: string
+          p256dh: string
+          subscription_id: string
+          user_id: string
+        }[]
+      }
       entrar_turma_por_codigo: {
         Args: { p_codigo_convite: string }
         Returns: Json
@@ -527,6 +676,17 @@ export type Database = {
         Returns: undefined
       }
       sair_da_turma: { Args: Record<PropertyKey, never>; Returns: undefined }
+      upsert_push_subscription: {
+        Args: {
+          p_auth: string
+          p_endpoint: string
+          p_is_pwa_standalone?: boolean
+          p_p256dh: string
+          p_plataforma?: string
+          p_user_agent?: string
+        }
+        Returns: string
+      }
     }
     Enums: {
       ano_type: "1º" | "2º" | "3º"

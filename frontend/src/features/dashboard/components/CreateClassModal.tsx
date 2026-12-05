@@ -102,7 +102,7 @@ export function CreateClassModal({ isOpen, onClose, onSuccess }: CreateClassModa
               <h2 className="text-xl font-bold text-slate-900 dark:text-white leading-tight">
                 Solicitar Nova Turma
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Sua solicitação passará por avaliação do administrador da plataforma.
               </p>
             </div>

@@ -2,6 +2,86 @@
 
 > Este documento serve como ponte de comunicação oficial entre o time de Backend (IA/Dev) e o time de Frontend (IA/Dev). Todas as ações que o Frontend precisar tomar devido a alterações de API, banco ou regras de negócio devem ser registradas aqui em formato estrito de checklist.
 
+## 🟢 Concluído: Fase 2 (Etapa 2) — Engine Web Push Edge-Native, Preferências Granulares e Cron de Lembretes de Véspera
+
+**Data/Contexto:** Implementação completa do sistema de Notificações Web Push 100% Edge-Native (RFC 8291 `aes128gcm` + RFC 8292 VAPID ES256 + proteção anti-SSRF), rotas autenticadas em `/api/notificacoes`, disparo assíncrono não-bloqueante em criação de eventos e avisos gerais, e Cron Trigger diário de lembretes de véspera (`0 22 * * *` — 19:00 BRT).
+
+### 1. Novos Contratos Compartilhados (`/shared`)
+1. **Tipos (`@shared/types/notification.types`, re-exportado em `@shared/types` e `@shared`):**
+   - `PushPlatform`: `'android' | 'ios' | 'desktop' | 'web'`
+   - `WebPushNotificationType`: `'NOVA_ATIVIDADE' | 'AVISO_GERAL' | 'LEMBRETE_VESPERA' | 'TESTE'`
+   - `RegisterPushSubscriptionPayload`: `{ endpoint, p256dh, auth, plataforma, isPwaStandalone, userAgent? }`
+   - `DeletePushSubscriptionPayload`: `{ endpoint }`
+   - `NotificationPreferencesDTO`: `{ novasAtividades, avisosGerais, lembretesVespera, votacoes, oportunidades, updatedAt? }`
+   - `UpdateNotificationPreferencesPayload`: campos opcionais booleanos (`novasAtividades?`, `avisosGerais?`, `lembretesVespera?`, `votacoes?`, `oportunidades?`)
+   - `PushConfigStatusDTO`: `{ configured, vapidPublicKey, activeDevicesCount, preferencias }`
+   - `TestPushPayload`: `{ endpoint? }`
+   - `TestPushResultDTO`: `{ sentCount, expiredRemovedCount }`
+   - `WebPushPayloadDTO`: contrato oficial entregue ao Service Worker no evento `push`.
+2. **Schemas Zod (`@shared/schemas/notificationSchema`, re-exportado em `@shared/schemas`):**
+   - `pushPlatformEnum`, `pushEndpointSchema`, `registerPushSubscriptionSchema`, `deletePushSubscriptionSchema`, `updateNotificationPreferencesSchema`, `testPushSchema`.
+
+### 2. Novas Rotas da API (`/api/notificacoes` — todas exigem `authMiddleware`)
+- **`GET /api/notificacoes/config`**
+  - Retorna `ApiResponse<PushConfigStatusDTO>` com `configured`, `vapidPublicKey`, `activeDevicesCount` e `preferencias` (com defaults `{ novasAtividades: true, avisosGerais: true, lembretesVespera: true, votacoes: true, oportunidades: false }` quando o usuário ainda não personalizou).
+- **`POST /api/notificacoes/subscriptions`**
+  - Body validado por `registerPushSubscriptionSchema` + validação anti-SSRF (somente provedores oficiais de Push HTTPS: FCM/Google, Apple APNs, Mozilla, WNS, Opera, Samsung, Brave).
+  - Persiste via RPC `upsert_push_subscription` (teto de 5 dispositivos por usuário) e retorna `201` com `{ success: true, data: { id } }`.
+- **`DELETE /api/notificacoes/subscriptions`**
+  - Body validado por `deletePushSubscriptionSchema` (`{ endpoint }`).
+  - Remove a assinatura do próprio usuário (RLS) e retorna `200` com `{ success: true, data: { removed: boolean } }`.
+- **`PATCH /api/notificacoes/preferencias`**
+  - Body validado por `updateNotificationPreferencesSchema` (exige ao menos 1 campo booleano).
+  - Faz upsert preservando os campos não enviados e retorna `200` com `ApiResponse<NotificationPreferencesDTO>`.
+- **`POST /api/notificacoes/teste`**
+  - Body opcional validado por `testPushSchema` (`{ endpoint? }`).
+  - Envia push de verificação exclusivamente para os dispositivos do próprio usuário (via RLS), limpando expirados (`404`/`410`), e retorna `200` com `ApiResponse<TestPushResultDTO>` (`{ sentCount, expiredRemovedCount }`).
+
+### 3. Contrato do Payload Recebido no Service Worker (`WebPushPayloadDTO`)
+No evento `self.addEventListener('push', ...)`, `event.data.json()` entregará sempre:
+```json
+{
+  "title": "Nova Prova: Matemática",
+  "body": "Entrega em 18/12 às 23:59 — Capítulos 4 e 5",
+  "url": "/app/minha-turma/evento/uuid-do-evento",
+  "tag": "evento-uuid-do-evento",
+  "type": "NOVA_ATIVIDADE"
+}
+```
+- `url`: sempre rota interna segura começando com `/app/` (`/app/dashboard`, `/app/minha-turma/evento/:id`, `/app/mural/aviso/:id`).
+- `tag`: identificador de deduplicação/substituição para `showNotification(title, { body, tag, data: { url, type } })`.
+- `type`: `'NOVA_ATIVIDADE' | 'AVISO_GERAL' | 'LEMBRETE_VESPERA' | 'TESTE'`.
+
+### 4. Disparo Automático e Cron de Lembretes de Véspera
+- `POST /api/turmas/eventos`: dispara push `NOVA_ATIVIDADE` de forma assíncrona via `waitUntil` (segmentado por turma e subgrupo A/B, excluindo o autor).
+- `POST /api/avisos`: dispara push `AVISO_GERAL` de forma assíncrona via `waitUntil` (`Urgency: high` quando `badgeDestaque === 'Urgente'`, excluindo o autor).
+- **Cron Trigger diário (`0 22 * * *` — 22:00 UTC / 19:00 BRT):** envia `LEMBRETE_VESPERA` de forma idempotente (`notificacao_lembretes_enviados`) para eventos entre `+2h` e `+28h`, pulando automaticamente alunos que já concluíram a tarefa no checklist pessoal.
+
+### 5. Nota Operacional de Deploy (Chaves VAPID no Cloudflare Workers)
+1. Gerar par de chaves VAPID P-256 (uma única vez):
+   ```bash
+   npx web-push generate-vapid-keys
+   ```
+2. Configurar os 3 secrets no Cloudflare Workers (dentro da pasta `/backend`):
+   ```bash
+   npx wrangler secret put VAPID_PUBLIC_KEY
+   npx wrangler secret put VAPID_PRIVATE_KEY
+   npx wrangler secret put VAPID_SUBJECT
+   ```
+   *(Para `VAPID_SUBJECT`, utilize `mailto:contato@prumo.app` ou uma URL `https://` oficial — obrigatório pela RFC 8292 e pela Apple APNs).*
+3. Garantir que `SUPABASE_SERVICE_ROLE_KEY` também permaneça configurada nos secrets do Worker.
+
+---
+
+### Checklist para o Frontend (Ações Recomendadas para a Frontend AI):
+- [x] Criar cliente de API `notificationApi.ts` e hooks TanStack Query (`useNotificationConfig`, `useRegisterPushSubscription`, `useDeletePushSubscription`, `useUpdateNotificationPreferences`, `useSendTestPush`) consumindo `/api/notificacoes/*` e os tipos de `@shared/types/notification.types`.
+- [x] Atualizar o Service Worker (PWA `injectManifest` ou `custom-sw`) para tratar os eventos `push` (parseando `WebPushPayloadDTO`) e `notificationclick` (abrindo/focando a rota interna segura `url` começando com `/app/`).
+- [x] Implementar a UI de configuração de notificações e preferências granulares (toggles para `novasAtividades`, `avisosGerais`, `lembretesVespera`, `votacoes`, `oportunidades`, além de botão "Ativar neste dispositivo", "Testar notificação" e aviso contextual de instalação PWA no iOS Safari quando `!isPwaStandalone`).
+- [x] Converter `vapidPublicKey` (base64url) para `Uint8Array` (`applicationServerKey`) ao invocar `registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })`, enviando `endpoint`, `p256dh`, `auth`, `plataforma`, `isPwaStandalone` e `userAgent` para `POST /api/notificacoes/subscriptions`.
+- [x] Tratar graciosamente o estado `config.configured === false` exibindo aviso amigável (sem quebrar a interface e sem usar `alert`/`confirm` nativos ou emojis).
+
+---
+
 ## 🟢 Concluído: Fase 1 (Etapa 2) — SSOT de Anexos (14 Formatos + Magic Bytes), Múltiplos Anexos no Mural, Download Multiplataforma, `dataReferencia` em Eventos e Cron de Auto-Expurgo
 
 **Data/Contexto:** Expansão segura de anexos (14 formatos oficiais com validação binária de Magic Bytes), unificação de múltiplos anexos no Mural Geral (`avisos_gerais_anexos`), suporte a download real multiplataforma (`Content-Disposition: attachment` vs `inline`), campo opcional `dataReferencia` nos eventos de turma (com interseção de intervalo na consulta por período) e ativação do Cron Trigger diário no Cloudflare Worker para expurgo multi-bucket.

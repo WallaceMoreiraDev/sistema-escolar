@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '@/features/auth/contexts/AuthContext';
 import { PWAInstallPrompt } from '@/components/ui/PWAInstallPrompt';
 import { RouteLoadingSkeleton } from '@/components/ui/RouteLoadingSkeleton';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import {
   consumePostLoginRedirect,
   getPendingInviteCode,
@@ -71,13 +72,17 @@ export function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4 relative">
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20">
+        <ThemeToggle variant="icon" />
+      </div>
+
       <div className="glass w-full max-w-md p-8 rounded-2xl flex flex-col items-center gap-6 animate-in fade-in zoom-in duration-500">
         <div className="text-center flex flex-col items-center">
           <img 
             src="/pwa-192x192.png" 
             alt="Prumo" 
-            className="w-16 h-16 rounded-2xl shadow-md mb-2 object-contain bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-700/60 p-1" 
+            className="w-16 h-16 rounded-2xl shadow-md mb-2 object-contain bg-white/95 border border-slate-200/60 dark:border-slate-700/60 p-1" 
           />
           <h1 className="text-3xl font-bold text-primary mb-2">Prumo</h1>
           <p className="text-muted-foreground">Faça login para acessar a plataforma escolar.</p>

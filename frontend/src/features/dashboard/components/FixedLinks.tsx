@@ -34,7 +34,7 @@ export function FixedLinks() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <span className="block font-bold text-slate-900 dark:text-white line-clamp-1">{link.titulo}</span>
-                  <span className="block text-xs text-slate-500 font-medium line-clamp-1">{link.urlLink}</span>
+                  <span className="block text-xs text-slate-500 dark:text-slate-400 font-medium line-clamp-1">{link.urlLink}</span>
                 </div>
               </a>
               {index < array.length - 1 && <div className="h-[1px] w-full bg-slate-100 dark:bg-slate-800"></div>}

@@ -3,6 +3,7 @@ import { NoticeRepository } from '../repositories/noticeRepository';
 import { NoticeService } from '../services/noticeService';
 import { NoticeAttachmentDTOConverter, NoticeDTOConverter } from '../dtos/noticeDto';
 import { ModerationService } from '../services/moderationService';
+import { PushDispatcherService } from '../services/pushDispatcherService';
 import { validateEnv } from '../env';
 import { AppError } from '../utils/AppError';
 import {
@@ -76,6 +77,7 @@ export class NoticeController {
    */
   static async create(c: Context) {
     const supabase = c.get('supabase');
+    const user = c.get('user');
     const body = c.get('validBody') as CreateNoticePayload;
 
     const env = validateEnv(c.env);
@@ -85,6 +87,46 @@ export class NoticeController {
 
     const created = await service.createNotice(body);
     const dto = NoticeDTOConverter.toDTO(created);
+
+    // Disparo assíncrono não-bloqueante de Web Push (jamais pode impactar a criação do aviso)
+    const dispatcher = PushDispatcherService.fromEnv(env);
+    if (dispatcher) {
+      const dispatchTask = dispatcher
+        .dispatchNewNoticeNotification(
+          {
+            id: created.id,
+            titulo: created.titulo,
+            mensagem: created.mensagem,
+            remetente: created.remetente,
+            badge_destaque: created.badge_destaque,
+          },
+          user.id
+        )
+        .then((stats) => {
+          console.info(
+            JSON.stringify({
+              event: 'push_new_notice_dispatched',
+              sentCount: stats.sentCount,
+              expiredRemovedCount: stats.expiredRemovedCount,
+              failedCount: stats.failedCount,
+            })
+          );
+        })
+        .catch((error) => {
+          console.error(
+            JSON.stringify({
+              event: 'push_new_notice_failed',
+              errorName: error instanceof Error ? error.name : 'UnknownError',
+            })
+          );
+        });
+
+      try {
+        c.executionCtx.waitUntil(dispatchTask);
+      } catch {
+        void dispatchTask;
+      }
+    }
 
     const response: ApiResponse<NoticeDTO> = {
       success: true,
