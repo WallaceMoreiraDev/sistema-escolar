@@ -4,6 +4,7 @@ import { AuthPage } from '@/features/auth/AuthPage';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { ProtectedRoute } from '@/components/layout/ProtectedRoute';
 import { RoleProtectedRoute } from '@/components/layout/RoleProtectedRoute';
+import { RootRedirect } from '@/components/layout/RootRedirect';
 import { RouteLoadingSkeleton, ModalRouteLoadingSkeleton } from '@/components/ui/RouteLoadingSkeleton';
 
 // Carregamento sob demanda (Code Splitting) das páginas da aplicação
@@ -50,7 +51,7 @@ const withSuspense = (Component: React.ComponentType, isModal = false) => (
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <Navigate to="/app/dashboard" replace />,
+    element: <RootRedirect />,
   },
   {
     path: '/login',

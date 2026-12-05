@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -12,6 +12,11 @@ import type { AttachmentDownloadResponseDTO } from '@shared/types';
 import { formatFileSize, type AttachmentItemSummary } from '@/utils/attachmentUtils';
 import { downloadFileSafely } from '@/features/class-admin/utils/downloadHelper';
 import { ImageLightboxModal } from '@/components/ui/ImageLightboxModal';
+import {
+  cacheAttachmentImageFromUrl,
+  getCachedAttachmentImageBlob,
+} from '@/utils/offlineImageCache';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 
 export interface AttachmentImagePreviewProps {
   /** Chave única do TanStack Query para cache da URL assinada (50 min). */
@@ -30,7 +35,8 @@ export interface AttachmentImagePreviewProps {
 
 /**
  * Componente agnóstico de pré-visualização inline de imagens privadas (Atividades da Turma e Mural Geral).
- * Integra-se ao `ImageLightboxModal` com download multiplataforma real via `forceDownloadUrl`.
+ * Integra-se ao `ImageLightboxModal` com download multiplataforma real via `forceDownloadUrl`
+ * e suporta visualização offline para imagens já abertas anteriormente.
  */
 export function AttachmentImagePreview({
   queryKey,
@@ -40,9 +46,12 @@ export function AttachmentImagePreview({
   canDelete = false,
   onDelete,
 }: AttachmentImagePreviewProps) {
+  const isOnline = useOnlineStatus();
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [offlineBlobUrl, setOfflineBlobUrl] = useState<string | null>(null);
+  const [offlineResolvedId, setOfflineResolvedId] = useState<string | null>(null);
 
   const {
     data: downloadInfo,
@@ -51,13 +60,58 @@ export function AttachmentImagePreview({
   } = useQuery({
     queryKey,
     queryFn: fetchDownloadInfo,
-    enabled,
+    enabled: enabled && isOnline,
     staleTime: 1000 * 60 * 50, // 50 minutos de cache para URL assinada (expira em 60 min)
   });
 
-  const previewUrl = downloadInfo?.downloadUrl || null;
+  const remotePreviewUrl = downloadInfo?.downloadUrl || null;
   const forceDownloadUrl = downloadInfo?.forceDownloadUrl || null;
   const resolvedMimeType = downloadInfo?.mimeType || anexo.mimeType;
+
+  // Ao carregar online, salva uma cópia em background no Cache API isolado (chaveado por anexo.id)
+  useEffect(() => {
+    if (!isOnline || !remotePreviewUrl) return;
+    void cacheAttachmentImageFromUrl(anexo.id, remotePreviewUrl);
+  }, [isOnline, remotePreviewUrl, anexo.id]);
+
+  const needsOfflineLookup = (!remotePreviewUrl || !isOnline) && (!isOnline || isError);
+
+  // Quando offline ou se a busca de signed URL falhar, tenta recuperar a cópia salva em cache
+  useEffect(() => {
+    if (!needsOfflineLookup) {
+      return;
+    }
+
+    let isCancelled = false;
+    let createdObjectUrl: string | null = null;
+
+    void getCachedAttachmentImageBlob(anexo.id)
+      .then((blob) => {
+        if (isCancelled) return;
+        if (blob) {
+          createdObjectUrl = URL.createObjectURL(blob);
+          setOfflineBlobUrl(createdObjectUrl);
+        } else {
+          setOfflineBlobUrl(null);
+        }
+      })
+      .finally(() => {
+        if (!isCancelled) {
+          setOfflineResolvedId(anexo.id);
+        }
+      });
+
+    return () => {
+      isCancelled = true;
+      if (createdObjectUrl) {
+        URL.revokeObjectURL(createdObjectUrl);
+      }
+    };
+  }, [anexo.id, needsOfflineLookup]);
+
+  const isCheckingOffline = needsOfflineLookup && offlineResolvedId !== anexo.id;
+  const previewUrl = remotePreviewUrl || offlineBlobUrl;
+  const showSkeleton = (isLoading && isOnline) || (!previewUrl && isCheckingOffline);
 
   const handleDirectDownload = async () => {
     if (!previewUrl && !forceDownloadUrl) return;
@@ -161,16 +215,20 @@ export function AttachmentImagePreview({
 
         {/* Área de Preview da Imagem */}
         <div className="p-3 bg-slate-50/40 dark:bg-slate-900/40 flex items-center justify-center min-h-[160px] w-full">
-          {isLoading ? (
-            /* Skeleton Loader refinado (sem texto genérico "Carregando...") */
+          {showSkeleton ? (
+            /* Skeleton Loader refinado */
             <div className="h-44 w-full rounded-xl bg-slate-200/70 dark:bg-slate-800/80 animate-pulse flex items-center justify-center">
               <div className="w-10 h-10 rounded-xl bg-slate-300/70 dark:bg-slate-700/80" />
             </div>
-          ) : isError || !previewUrl ? (
+          ) : !previewUrl ? (
             <div className="p-4 text-center text-amber-600 dark:text-amber-400 text-xs flex flex-col items-center gap-1.5">
               <AlertCircle className="w-5 h-5" />
-              <span>Não foi possível exibir a prévia da imagem.</span>
-              {(forceDownloadUrl || previewUrl) && (
+              <span>
+                {!isOnline
+                  ? 'Imagem indisponível offline (abra online ao menos uma vez para salvar em cache).'
+                  : 'Não foi possível exibir a prévia da imagem.'}
+              </span>
+              {forceDownloadUrl && isOnline && (
                 <button
                   type="button"
                   onClick={(e) => {
