@@ -3,11 +3,18 @@ main = "src/index.ts"
 compatibility_date = "2024-03-20"
 
 [triggers]
-# Executa diariamente às 06:00 UTC (03:00 BRT) para auto-expurgo multi-bucket de anexos expirados e órfãos
-crons = ["0 6 * * *"]
+# 0 6 * * *  -> 06:00 UTC (03:00 BRT): Auto-expurgo multi-bucket de anexos expirados e órfãos
+# 0 22 * * * -> 22:00 UTC (19:00 BRT): Lembretes de véspera (Web Push) de atividades do dia seguinte
+crons = [
+  "0 6 * * *",
+  "0 22 * * *"
+]
 
 [vars]
 # SUPABASE_URL = ""
 # SUPABASE_ANON_KEY = ""
-# SUPABASE_SERVICE_ROLE_KEY deve ser configurada EXCLUSIVAMENTE como secret no Cloudflare Workers:
-# wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+# Secrets obrigatórios em produção via `wrangler secret put`:
+# - SUPABASE_SERVICE_ROLE_KEY
+# - VAPID_PUBLIC_KEY
+# - VAPID_PRIVATE_KEY
+# - VAPID_SUBJECT
