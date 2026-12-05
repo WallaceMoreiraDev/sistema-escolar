@@ -372,20 +372,20 @@ export function MemberManagementSection({ turmaId }: MemberManagementSectionProp
             <button
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page === 1}
-              className="px-4 py-2 text-sm font-bold text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed hover:text-slate-900 dark:hover:text-white transition-colors flex items-center gap-1.5"
+              className="px-4 py-2 text-sm font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 disabled:cursor-not-allowed hover:text-slate-900 dark:hover:text-white transition-colors flex items-center gap-1.5"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Anterior</span>
             </button>
 
-            <span className="text-sm font-bold text-slate-500">
+            <span className="text-sm font-bold text-slate-500 dark:text-slate-400">
               Página <span className="text-slate-900 dark:text-white">{page}</span> de {totalPages}
             </span>
 
             <button
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page === totalPages}
-              className="px-4 py-2 text-sm font-bold text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed hover:text-slate-900 dark:hover:text-white transition-colors flex items-center gap-1.5"
+              className="px-4 py-2 text-sm font-bold text-slate-600 dark:text-slate-400 disabled:opacity-30 disabled:cursor-not-allowed hover:text-slate-900 dark:hover:text-white transition-colors flex items-center gap-1.5"
             >
               <span>Próxima</span>
               <ChevronRight className="w-4 h-4" />

@@ -11,6 +11,7 @@ import {
   CheckCircle2, 
   ExternalLink 
 } from 'lucide-react';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 export function PrivacyPolicyPage() {
   return (
@@ -31,9 +32,12 @@ export function PrivacyPolicyPage() {
             <ArrowLeft className="w-4 h-4" />
             Voltar ao Início
           </Link>
-          <span className="text-[10px] sm:text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider sm:tracking-widest text-right shrink min-w-0 truncate">
-            Lei nº 13.709/2018 (LGPD)
-          </span>
+          <div className="flex items-center gap-2.5 shrink min-w-0">
+            <span className="text-[10px] sm:text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider sm:tracking-widest text-right shrink min-w-0 truncate">
+              Lei nº 13.709/2018 (LGPD)
+            </span>
+            <ThemeToggle variant="icon" />
+          </div>
         </div>
 
         {/* Card Principal */}
@@ -43,7 +47,7 @@ export function PrivacyPolicyPage() {
             <img
               src="/pwa-192x192.png"
               alt="Prumo"
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl shadow-md object-contain bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-700/60 p-1 shrink-0"
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl shadow-md object-contain bg-white/95 border border-slate-200/60 dark:border-slate-700/60 p-1 shrink-0"
             />
             <div className="space-y-1 w-full">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-wider mb-1">

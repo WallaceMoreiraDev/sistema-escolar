@@ -18,10 +18,26 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <!-- Trava de Tema Claro Oficial -->
+    <!-- Script síncrono anti-FOUC de inicialização do Tema (Claro / Escuro / Sistema) -->
     <script>
-      document.documentElement.classList.remove('dark');
-      document.documentElement.removeAttribute('data-theme');
+      (function () {
+        try {
+          var stored = window.localStorage.getItem('prumo_theme');
+          var mode =
+            stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
+          var prefersDark =
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = mode === 'dark' || (mode === 'system' && prefersDark);
+          document.documentElement.classList.toggle('dark', isDark);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute('content', isDark ? '#0f172a' : '#dc2626');
+          }
+        } catch (_err) {
+          // Mantém o tema claro padrão em caso de erro de acesso ao storage
+        }
+      })();
     </script>
   </head>
   <body>

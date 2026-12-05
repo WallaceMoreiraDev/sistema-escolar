@@ -9,6 +9,7 @@ import {
   consumePostLoginRedirect,
   getPendingInviteCode,
 } from '@/utils/pendingNavigation';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 const onboardingFormSchema = onboardingSchema.extend({
   aceitouTermos: z.literal(true, {
@@ -42,7 +43,10 @@ export function OnboardingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4 relative">
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20">
+        <ThemeToggle variant="icon" />
+      </div>
       <div className="glass-panel w-full max-w-lg p-8 sm:p-10 rounded-3xl flex flex-col items-center animate-in fade-in slide-in-from-bottom-4 duration-700">
         
         <div className="w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mb-6 shadow-inner animate-in zoom-in duration-500 delay-150">

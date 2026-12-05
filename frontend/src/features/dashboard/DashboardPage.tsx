@@ -5,6 +5,7 @@ import { WeeklySummary } from './components/WeeklySummary';
 import { FixedLinks } from './components/FixedLinks';
 import { MuralPreview } from './components/MuralPreview';
 import { NoClassBanner } from './components/NoClassBanner';
+import { RetentionSmartBanner } from '@/features/notifications/components/RetentionSmartBanner';
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -18,16 +19,19 @@ export function DashboardPage() {
 
       <header className="mb-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-4xl font-extrabold tracking-tight text-slate-900">
+          <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
             Bem-vindo(a), {firstName}
           </h1>
-          <p className="text-slate-500 mt-2 font-medium">
+          <p className="text-slate-500 dark:text-slate-400 mt-2 font-medium">
             {hasClass && user?.turma
               ? `Aqui está o que você precisa focar hoje na Turma ${user.turma.nomeOficial}.`
               : 'Bem-vindo(a)! Descubra as ferramentas que a plataforma oferece.'}
           </p>
         </div>
       </header>
+
+      {/* Banner Inteligente Único (Instalação PWA OU Ativação Web Push — nunca empilhados) */}
+      <RetentionSmartBanner />
 
       {/* Visível em AMBOS os cenários */}
       <CrowdfundingBanner />

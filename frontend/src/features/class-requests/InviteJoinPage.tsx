@@ -22,6 +22,7 @@ import {
   clearPendingInviteCode,
   savePendingInviteCode,
 } from '@/utils/pendingNavigation';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 /**
  * Skeleton padronizado para evitar Layout Shift durante carregamento de sessão
@@ -213,14 +214,17 @@ export function InviteJoinPage() {
   // ESTADO 3: Usuário NÃO autenticado
   if (!session) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4 relative">
+        <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20">
+          <ThemeToggle variant="icon" />
+        </div>
         <div className="glass-panel w-full max-w-md p-8 rounded-3xl flex flex-col items-center text-center gap-6 animate-in fade-in zoom-in-95 duration-500">
           <div className="flex flex-col items-center">
             <div className="relative mb-3">
               <img
                 src="/pwa-192x192.png"
                 alt="Prumo"
-                className="w-16 h-16 rounded-2xl shadow-md object-contain bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-700/60 p-1"
+                className="w-16 h-16 rounded-2xl shadow-md object-contain bg-white/95 border border-slate-200/60 dark:border-slate-700/60 p-1"
               />
               <div className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-xl bg-primary text-white flex items-center justify-center shadow-md ring-2 ring-white dark:ring-slate-900">
                 <UserPlus className="w-3.5 h-3.5" />
