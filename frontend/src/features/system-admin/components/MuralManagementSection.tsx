@@ -65,7 +65,7 @@ export function MuralManagementSection() {
   };
 
   return (
-    <section className="pt-8 mt-8 border-t border-slate-200 dark:border-slate-800">
+    <section>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
