@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   ApiResponse,
@@ -23,8 +23,17 @@ export type PushDeviceStatus =
   | 'active'
   | 'ready';
 
+interface PushDeviceState {
+  permission: NotificationPermission | 'unsupported';
+  hasLocalSubscription: boolean;
+  localEndpoint: string | null;
+  localApplicationServerKey: string | null;
+  isCheckingDevice: boolean;
+}
+
 const PUSH_BANNER_DISMISS_KEY = 'prumo_push_banner_dismissed_until';
 const PUSH_BANNER_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 7 dias
+const SW_READY_TIMEOUT_MS = 3500;
 
 /**
  * Converte a chave pública VAPID em base64url para `Uint8Array<ArrayBuffer>`
@@ -115,9 +124,143 @@ function readPushBannerDismissed(): boolean {
 }
 
 /**
+ * Obtém o registro ativo do Service Worker aguardando `navigator.serviceWorker.ready`
+ * com timeout defensivo caso o navegador ainda esteja ativando o SW após reabertura.
+ */
+async function getServiceWorkerRegistrationSafely(): Promise<
+  ServiceWorkerRegistration | undefined
+> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    return undefined;
+  }
+
+  const existing = await navigator.serviceWorker.getRegistration();
+  if (existing) {
+    return existing;
+  }
+
+  let timeoutId: number | undefined;
+  try {
+    return await Promise.race<ServiceWorkerRegistration | undefined>([
+      navigator.serviceWorker.ready,
+      new Promise<undefined>((resolve) => {
+        timeoutId = window.setTimeout(() => resolve(undefined), SW_READY_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    if (timeoutId !== undefined) {
+      window.clearTimeout(timeoutId);
+    }
+  }
+}
+
+// === STORE COMPARTILHADO DO ESTADO LOCAL DE PUSH (SINCRONIA ENTRE TODAS AS INSTÂNCIAS) ===
+let sharedDeviceState: PushDeviceState = {
+  permission: readNotificationPermission(),
+  hasLocalSubscription: false,
+  localEndpoint: null,
+  localApplicationServerKey: null,
+  isCheckingDevice: true,
+};
+
+const deviceStateListeners = new Set<() => void>();
+let activeInspectionPromise: Promise<void> | null = null;
+let areGlobalDeviceListenersBound = false;
+
+function subscribeDeviceState(listener: () => void): () => void {
+  deviceStateListeners.add(listener);
+  return () => {
+    deviceStateListeners.delete(listener);
+  };
+}
+
+function getDeviceStateSnapshot(): PushDeviceState {
+  return sharedDeviceState;
+}
+
+function setSharedDeviceState(patch: Partial<PushDeviceState>): void {
+  sharedDeviceState = { ...sharedDeviceState, ...patch };
+  deviceStateListeners.forEach((listener) => listener());
+}
+
+/**
+ * Inspeciona o estado local da assinatura Web Push (Service Worker + PushManager + Notification.permission)
+ * e sincroniza todas as instâncias montadas do hook `usePushNotifications`.
+ */
+function inspectSharedDeviceState(): Promise<void> {
+  if (activeInspectionPromise) {
+    return activeInspectionPromise;
+  }
+
+  activeInspectionPromise = (async () => {
+    if (!isPushApiSupported()) {
+      setSharedDeviceState({
+        permission: 'unsupported',
+        hasLocalSubscription: false,
+        localEndpoint: null,
+        localApplicationServerKey: null,
+        isCheckingDevice: false,
+      });
+      return;
+    }
+
+    try {
+      const registration = await getServiceWorkerRegistrationSafely();
+      const subscription = await registration?.pushManager?.getSubscription();
+
+      setSharedDeviceState({
+        permission: window.Notification.permission,
+        hasLocalSubscription: Boolean(subscription),
+        localEndpoint: subscription?.endpoint ?? null,
+        localApplicationServerKey: extractSubscriptionVapidKey(subscription),
+        isCheckingDevice: false,
+      });
+    } catch {
+      setSharedDeviceState({
+        permission: readNotificationPermission(),
+        hasLocalSubscription: false,
+        localEndpoint: null,
+        localApplicationServerKey: null,
+        isCheckingDevice: false,
+      });
+    } finally {
+      activeInspectionPromise = null;
+    }
+  })();
+
+  return activeInspectionPromise;
+}
+
+/**
+ * Registra listeners globais únicos para revalidar o estado de Push quando o
+ * Service Worker assumir o controle ou quando a aba voltar a ficar visível.
+ */
+function ensureGlobalDeviceListeners(): void {
+  if (typeof window === 'undefined' || areGlobalDeviceListenersBound) {
+    return;
+  }
+  areGlobalDeviceListenersBound = true;
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      void inspectSharedDeviceState();
+    });
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        void inspectSharedDeviceState();
+      }
+    });
+  }
+}
+
+/**
  * Hook principal da feature de Notificações Web Push.
- * Orquestra detecção de ambiente/permissão, inscrição via VAPID, desativação,
- * atualização otimista de preferências granulares e disparo de notificação de teste.
+ * Compartilha o estado local do dispositivo entre todas as instâncias montadas
+ * (`AppLayout`, `ProfileModal`, `RetentionSmartBanner` e `WhatsNewModal`) e orquestra
+ * inscrição via VAPID, desativação, preferências granulares e disparo de teste.
  */
 export function usePushNotifications() {
   const { session, user } = useAuth();
@@ -127,13 +270,12 @@ export function usePushNotifications() {
   const { platform, isInstalled, isInAppBrowser } = usePWAInstall();
   const queryClient = useQueryClient();
 
-  const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(
-    readNotificationPermission
+  const deviceState = useSyncExternalStore(
+    subscribeDeviceState,
+    getDeviceStateSnapshot,
+    getDeviceStateSnapshot
   );
-  const [hasLocalSubscription, setHasLocalSubscription] = useState(false);
-  const [localEndpoint, setLocalEndpoint] = useState<string | null>(null);
-  const [localVapidKey, setLocalVapidKey] = useState<string | null>(null);
-  const [isCheckingDevice, setIsCheckingDevice] = useState(true);
+
   const [isToggling, setIsToggling] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isPushBannerDismissed, setIsPushBannerDismissed] = useState<boolean>(
@@ -153,49 +295,11 @@ export function usePushNotifications() {
     retry: false,
   });
 
-  // Inspeciona se já existe assinatura Web Push ativa neste dispositivo
+  // Inicializa listeners globais e inspeciona a assinatura local do dispositivo
   useEffect(() => {
-    let isCancelled = false;
-
-    const inspectLocalSubscription = async () => {
-      if (!isPushApiSupported()) {
-        await Promise.resolve();
-        if (isCancelled) return;
-        setPermission('unsupported');
-        setHasLocalSubscription(false);
-        setLocalEndpoint(null);
-        setLocalVapidKey(null);
-        setIsCheckingDevice(false);
-        return;
-      }
-
-      try {
-        const registration = await navigator.serviceWorker.getRegistration();
-        const subscription = await registration?.pushManager?.getSubscription();
-        if (isCancelled) return;
-        setPermission(window.Notification.permission);
-        setHasLocalSubscription(Boolean(subscription));
-        setLocalEndpoint(subscription?.endpoint ?? null);
-        setLocalVapidKey(extractSubscriptionVapidKey(subscription));
-      } catch {
-        if (isCancelled) return;
-        setPermission(window.Notification.permission);
-        setHasLocalSubscription(false);
-        setLocalEndpoint(null);
-        setLocalVapidKey(null);
-      } finally {
-        if (!isCancelled) {
-          setIsCheckingDevice(false);
-        }
-      }
-    };
-
-    void inspectLocalSubscription();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, []);
+    ensureGlobalDeviceListeners();
+    void inspectSharedDeviceState();
+  }, [userId]);
 
   const config = configQuery.data?.data ?? null;
 
@@ -204,16 +308,16 @@ export function usePushNotifications() {
     ? normalizeBase64Url(config.vapidPublicKey)
     : null;
   const hasVapidKeyMismatch = Boolean(
-    hasLocalSubscription &&
+    deviceState.hasLocalSubscription &&
       expectedServerVapidKey &&
-      localVapidKey &&
-      normalizeBase64Url(localVapidKey) !== expectedServerVapidKey
+      deviceState.localApplicationServerKey &&
+      normalizeBase64Url(deviceState.localApplicationServerKey) !== expectedServerVapidKey
   );
   const isDesyncedWithServer = Boolean(
-    hasLocalSubscription && config && config.activeDevicesCount === 0
+    deviceState.hasLocalSubscription && config && config.activeDevicesCount === 0
   );
   const isLocalSubscriptionSynced =
-    hasLocalSubscription && !hasVapidKeyMismatch && !isDesyncedWithServer;
+    deviceState.hasLocalSubscription && !hasVapidKeyMismatch && !isDesyncedWithServer;
 
   // Calcula o estado consolidado do dispositivo
   let status: PushDeviceStatus = 'ready';
@@ -225,9 +329,9 @@ export function usePushNotifications() {
     status = 'unsupported';
   } else if (config && (!config.configured || !config.vapidPublicKey)) {
     status = 'not-configured';
-  } else if (permission === 'denied') {
+  } else if (deviceState.permission === 'denied') {
     status = 'denied';
-  } else if (permission === 'granted' && isLocalSubscriptionSynced) {
+  } else if (deviceState.permission === 'granted' && isLocalSubscriptionSynced) {
     status = 'active';
   } else {
     status = 'ready';
@@ -260,7 +364,7 @@ export function usePushNotifications() {
     setIsToggling(true);
     try {
       const nextPermission = await window.Notification.requestPermission();
-      setPermission(nextPermission);
+      setSharedDeviceState({ permission: nextPermission });
 
       if (nextPermission !== 'granted') {
         if (nextPermission === 'denied') {
@@ -307,9 +411,14 @@ export function usePushNotifications() {
         userAgent: typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 255) : null,
       });
 
-      setHasLocalSubscription(true);
-      setLocalEndpoint(subscription.endpoint);
-      setLocalVapidKey(extractSubscriptionVapidKey(subscription) ?? normalizedServerKey);
+      setSharedDeviceState({
+        permission: 'granted',
+        hasLocalSubscription: true,
+        localEndpoint: subscription.endpoint,
+        localApplicationServerKey:
+          extractSubscriptionVapidKey(subscription) ?? normalizedServerKey,
+        isCheckingDevice: false,
+      });
 
       queryClient.setQueryData<ApiResponse<PushConfigStatusDTO>>(
         ['notification-config', userId],
@@ -343,7 +452,7 @@ export function usePushNotifications() {
     setIsToggling(true);
 
     try {
-      const registration = await navigator.serviceWorker.getRegistration();
+      const registration = await getServiceWorkerRegistrationSafely();
       const subscription = await registration?.pushManager?.getSubscription();
 
       if (subscription) {
@@ -353,9 +462,12 @@ export function usePushNotifications() {
         await subscription.unsubscribe();
       }
 
-      setHasLocalSubscription(false);
-      setLocalEndpoint(null);
-      setLocalVapidKey(null);
+      setSharedDeviceState({
+        hasLocalSubscription: false,
+        localEndpoint: null,
+        localApplicationServerKey: null,
+        isCheckingDevice: false,
+      });
       await queryClient.invalidateQueries({ queryKey: ['notification-config', userId] });
       return true;
     } catch (err) {
@@ -422,23 +534,29 @@ export function usePushNotifications() {
       }
       return notificationApi.sendTestPush(
         token,
-        localEndpoint ? { endpoint: localEndpoint } : undefined
+        deviceState.localEndpoint ? { endpoint: deviceState.localEndpoint } : undefined
       );
     },
     onSuccess: async (res) => {
       if (res.data.sentCount === 0 && res.data.expiredRemovedCount > 0) {
         try {
-          const registration = await navigator.serviceWorker?.getRegistration();
+          const registration = await getServiceWorkerRegistrationSafely();
           const subscription = await registration?.pushManager?.getSubscription();
-          if (subscription && (!localEndpoint || subscription.endpoint === localEndpoint)) {
+          if (
+            subscription &&
+            (!deviceState.localEndpoint || subscription.endpoint === deviceState.localEndpoint)
+          ) {
             await subscription.unsubscribe();
           }
         } catch {
           // Ignora erro ao limpar assinatura local expirada
         }
-        setHasLocalSubscription(false);
-        setLocalEndpoint(null);
-        setLocalVapidKey(null);
+        setSharedDeviceState({
+          hasLocalSubscription: false,
+          localEndpoint: null,
+          localApplicationServerKey: null,
+          isCheckingDevice: false,
+        });
         await queryClient.invalidateQueries({ queryKey: ['notification-config', userId] });
       }
     },
@@ -461,7 +579,8 @@ export function usePushNotifications() {
     config,
     preferencias: config?.preferencias ?? null,
     activeDevicesCount: config?.activeDevicesCount ?? 0,
-    isConfigLoading: configQuery.isLoading || isCheckingDevice,
+    isCheckingDevice: deviceState.isCheckingDevice,
+    isConfigLoading: configQuery.isLoading || deviceState.isCheckingDevice,
     isToggling,
     isUpdatingPreference: updatePreferenceMutation.isPending,
     isSendingTest: sendTestMutation.isPending,
