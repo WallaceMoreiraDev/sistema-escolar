@@ -486,7 +486,11 @@ export function MobileNav({
 export function AppLayout() {
   const { user, signOut } = useAuth();
   const { isInstalled, hasNativePrompt, isInAppBrowser, platform, installApp } = usePWAInstall();
-  const { status: pushStatus } = usePushNotifications();
+  const {
+    status: pushStatus,
+    isCheckingDevice: isCheckingPushDevice,
+    isConfigLoading: isPushConfigLoading,
+  } = usePushNotifications();
 
   const [isWelcomeModalOpen, setIsWelcomeModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
@@ -518,7 +522,13 @@ export function AppLayout() {
   const userInitials = (user?.nome || 'Aluno').substring(0, 2).toUpperCase();
 
   const pushIndicatorStatus: 'active' | 'ready' | 'none' =
-    pushStatus === 'active' ? 'active' : pushStatus === 'ready' ? 'ready' : 'none';
+    isCheckingPushDevice || isPushConfigLoading
+      ? 'none'
+      : pushStatus === 'active'
+        ? 'active'
+        : pushStatus === 'ready'
+          ? 'ready'
+          : 'none';
 
   const handleOpenInstall = async () => {
     if (hasNativePrompt && !isInAppBrowser && platform !== 'ios') {

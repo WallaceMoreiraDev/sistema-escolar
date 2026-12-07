@@ -1,9 +1,18 @@
+import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { UserCheck, AlertTriangle, ArrowRight, ExternalLink } from 'lucide-react';
+import {
+  UserCheck,
+  AlertTriangle,
+  ArrowRight,
+  ExternalLink,
+  LogOut,
+  Loader2,
+} from 'lucide-react';
 import { onboardingSchema } from '@shared/schemas/onboardingSchema';
+import { useAuth } from '@/features/auth/contexts/AuthContext';
 import { useUpdateProfile } from '@/features/auth/hooks/useProfile';
 import {
   consumePostLoginRedirect,
@@ -20,12 +29,25 @@ type OnboardingFormValues = z.infer<typeof onboardingFormSchema>;
 
 export function OnboardingPage() {
   const navigate = useNavigate();
+  const { user, signOut } = useAuth();
   const { mutate, isPending } = useUpdateProfile();
+  const [isSigningOut, setIsSigningOut] = useState(false);
   const hasPendingInvite = Boolean(getPendingInviteCode());
 
   const { register, handleSubmit, formState: { errors } } = useForm<OnboardingFormValues>({
     resolver: zodResolver(onboardingFormSchema)
   });
+
+  const handleSwitchAccount = async () => {
+    if (isPending || isSigningOut) return;
+    setIsSigningOut(true);
+    try {
+      await signOut();
+      navigate('/login', { replace: true });
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
 
   const onSubmit = (data: OnboardingFormValues) => {
     mutate({ nome: data.nome }, {
@@ -115,7 +137,7 @@ export function OnboardingPage() {
 
           <button 
             type="submit"
-            disabled={isPending}
+            disabled={isPending || isSigningOut}
             className="w-full flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 text-white py-4 rounded-xl font-bold shadow-lg shadow-primary/20 transition-all hover:-translate-y-1 active:scale-95 disabled:opacity-50 disabled:pointer-events-none text-lg mt-4"
           >
             {isPending
@@ -126,6 +148,33 @@ export function OnboardingPage() {
             {!isPending && <ArrowRight className="w-5 h-5" />}
           </button>
         </form>
+
+        {/* Conta atual e opção discreta de troca de conta */}
+        <div className="w-full mt-6 pt-5 border-t border-slate-200/70 dark:border-slate-800 flex flex-col items-center gap-2 text-center">
+          {user?.email && (
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Conectado como{' '}
+              <span className="font-semibold text-slate-700 dark:text-slate-200 break-all">
+                {user.email}
+              </span>
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleSwitchAccount()}
+            disabled={isPending || isSigningOut}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          >
+            {isSigningOut ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            ) : (
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>
+              {isSigningOut ? 'Saindo da conta...' : 'Entrou com a conta errada? Trocar de conta'}
+            </span>
+          </button>
+        </div>
 
       </div>
     </div>
