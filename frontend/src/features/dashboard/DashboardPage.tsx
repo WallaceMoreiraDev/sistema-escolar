@@ -6,6 +6,7 @@ import { FixedLinks } from './components/FixedLinks';
 import { MuralPreview } from './components/MuralPreview';
 import { NoClassBanner } from './components/NoClassBanner';
 import { RetentionSmartBanner } from '@/features/notifications/components/RetentionSmartBanner';
+import { DynamicBanners } from '@/features/announcements/components/DynamicBanners';
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -15,6 +16,7 @@ export function DashboardPage() {
 
   return (
     <div className="w-full animate-in fade-in slide-in-from-bottom-4 duration-700">
+      <DynamicBanners />
       <WelcomeBanner />
 
       <header className="mb-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">

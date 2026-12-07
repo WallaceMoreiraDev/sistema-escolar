@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import { AdminClassController } from '../controllers/adminClassController';
+import { AdminStatsController } from '../controllers/adminStatsController';
+import { PlatformAnnouncementController } from '../controllers/platformAnnouncementController';
 import { authMiddleware, Variables } from '../middlewares/authMiddleware';
 import { requireRole } from '../middlewares/roleMiddleware';
 import {
@@ -14,6 +16,13 @@ import {
   adminActiveClassesPaginationQuerySchema,
   classIdParamSchema,
 } from '@shared/schemas/classSchema';
+import {
+  adminStatsQuerySchema,
+  announcementIdParamSchema,
+  announcementPaginationQuerySchema,
+  createPlatformAnnouncementSchema,
+  updatePlatformAnnouncementSchema,
+} from '@shared/schemas/platformAnnouncementSchema';
 
 const adminRoutes = new Hono<{ Variables: Variables }>();
 
@@ -67,6 +76,42 @@ adminRoutes.delete(
 adminRoutes.post(
   '/manutencao/expurgar-anexos',
   AdminClassController.expurgateAttachments
+);
+
+// GET /api/admin/estatisticas - Métricas agregadas globais ou filtradas por turma (apenas ADMIN)
+adminRoutes.get(
+  '/estatisticas',
+  validateQuery(adminStatsQuerySchema),
+  AdminStatsController.getStats
+);
+
+// GET /api/admin/comunicados - Listagem paginada do CMS dinâmico (apenas ADMIN)
+adminRoutes.get(
+  '/comunicados',
+  validateQuery(announcementPaginationQuerySchema),
+  PlatformAnnouncementController.listAdmin
+);
+
+// POST /api/admin/comunicados - Criação de banner/modal dinâmico (apenas ADMIN)
+adminRoutes.post(
+  '/comunicados',
+  validateBody(createPlatformAnnouncementSchema),
+  PlatformAnnouncementController.create
+);
+
+// PUT /api/admin/comunicados/:id - Atualização de comunicado dinâmico (apenas ADMIN)
+adminRoutes.put(
+  '/comunicados/:id',
+  validateParam(announcementIdParamSchema),
+  validateBody(updatePlatformAnnouncementSchema),
+  PlatformAnnouncementController.update
+);
+
+// DELETE /api/admin/comunicados/:id - Exclusão de comunicado dinâmico (apenas ADMIN)
+adminRoutes.delete(
+  '/comunicados/:id',
+  validateParam(announcementIdParamSchema),
+  PlatformAnnouncementController.delete
 );
 
 export { adminRoutes };

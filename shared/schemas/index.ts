@@ -7,3 +7,4 @@ export * from './fundingSchema';
 export * from './userSchema';
 export * from './attachmentSchema';
 export * from './notificationSchema';
+export * from './platformAnnouncementSchema';

@@ -2,6 +2,41 @@
 
 > Este documento serve como ponte de comunicação oficial entre o time de Backend (IA/Dev) e o time de Frontend (IA/Dev). Todas as ações que o Frontend precisar tomar devido a alterações de API, banco ou regras de negócio devem ser registradas aqui em formato estrito de checklist.
 
+## 🟢 Concluído: Fase 3A (Etapa 2) — Estatísticas Detalhadas do Admin Geral e CMS Dinâmico de Comunicados (Banners e Modais)
+
+**Data/Contexto:** Disponibilização do painel analítico do Administrador Geral (`GET /api/admin/estatisticas` sem PII) e do CMS dinâmico de comunicados segmentados da plataforma (`CRUD /api/admin/comunicados`, `GET /api/comunicados-ativos` e `POST /api/comunicados-ativos/:id/dispensar`).
+
+### 1. Novos Contratos Compartilhados (`/shared`)
+1. **Tipos (`@shared/types/adminStats.types` e `@shared/types/platformAnnouncement.types`, re-exportados em `@shared/types` e `@shared`):**
+   - `AdminStatsDTO`, `AdminStatsResumoDTO`, `AdminStatsTurmaDTO`, `AdminStatsPorPlataformaDTO`, `AdminStatsSubgruposDTO`.
+   - `AnnouncementType` (`'BANNER' | 'MODAL'`), `AnnouncementStyle` (`'info' | 'destaque' | 'alerta'`), `AnnouncementAudience` (`'TODOS' | 'COM_TURMA' | 'SEM_TURMA' | 'APENAS_LIDERES' | 'TURMA_ESPECIFICA'`).
+   - `PlatformAnnouncementDTO`, `CreatePlatformAnnouncementPayload`, `UpdatePlatformAnnouncementPayload`, `ActiveAnnouncementsResponseDTO`, `DismissAnnouncementResponseDTO`.
+2. **Schemas Zod (`@shared/schemas/platformAnnouncementSchema`, re-exportado em `@shared/schemas`):**
+   - `adminStatsQuerySchema` (`{ turmaId?: uuid }`).
+   - `announcementCtaUrlSchema` (aceita apenas `https://...` válida ou rota interna `/app/...`, bloqueando `javascript:`, `data:` e caracteres inválidos).
+   - `createPlatformAnnouncementSchema`, `updatePlatformAnnouncementSchema`, `announcementIdParamSchema`, `announcementPaginationQuerySchema`.
+
+### 2. Novas Rotas da API
+1. **Administração Geral (`/api/admin/*` — `authMiddleware` + `requireRole(['ADMIN'])`):**
+   - **`GET /api/admin/estatisticas?turmaId=...`** -> retorna `ApiResponse<AdminStatsDTO>` com `resumo` (totais de usuários, onboarding, turmas, ativos 24h/72h/7d, checklist, push, PWA, plataformas e subgrupos) e `porTurma` (métricas por turma).
+   - **`GET /api/admin/comunicados?page=1&limit=5`** -> listagem paginada (`meta.pagination`), ordenada por `created_at DESC`, incluindo `turmaNome`.
+   - **`POST /api/admin/comunicados`** -> cria banner ou modal dinâmico (`201`, validado por `createPlatformAnnouncementSchema`).
+   - **`PUT /api/admin/comunicados/:id`** -> atualiza banner ou modal (`200`, validado por `updatePlatformAnnouncementSchema` + consistência contra o registro existente).
+   - **`DELETE /api/admin/comunicados/:id`** -> exclui comunicado (`200`).
+2. **Usuários Autenticados (`/api/comunicados-ativos` — `authMiddleware`):**
+   - **`GET /api/comunicados-ativos`** -> retorna `ApiResponse<ActiveAnnouncementsResponseDTO>` (`{ banners: PlatformAnnouncementDTO[], modal: PlatformAnnouncementDTO | null }`), já filtrados por elegibilidade (RLS), expiração e dispensas do usuário, respeitando o teto de até **3 banners** e **1 modal** por vez.
+   - **`POST /api/comunicados-ativos/:id/dispensar`** -> registra de forma idempotente a dispensa cross-device do comunicado (`200`, `{ dismissed: true }`). Retorna `400 VALIDATION_ERROR` caso `dispensavel === false`.
+
+---
+
+### Checklist para o Frontend (Ações Recomendadas para a Frontend AI):
+- [x] Criar serviços de API e hooks TanStack Query para `GET /api/admin/estatisticas`, CRUD `/api/admin/comunicados`, `GET /api/comunicados-ativos` e `POST /api/comunicados-ativos/:id/dispensar`.
+- [x] No painel do Administrador Geral (`SystemAdminPage.tsx`), adicionar a aba/seção de **Estatísticas da Plataforma** com seletor opcional de turma (`turmaId`), cards de métricas agregadas (sem PII) e tabela/cards por turma.
+- [x] No painel do Administrador Geral (`SystemAdminPage.tsx`), adicionar a aba/seção de **Comunicados da Plataforma (Banners e Modais)** com listagem paginada (5 por página), formulário React Hook Form + Zod (`createPlatformAnnouncementSchema` / `updatePlatformAnnouncementSchema`) e controle de segmentação/CTA/expiração.
+- [x] Na área autenticada do usuário (`DashboardPage` / layout autenticado), consumir `GET /api/comunicados-ativos` para renderizar até 3 banners inline e no máximo 1 modal dinâmico com botão de dispensar (`POST /api/comunicados-ativos/:id/dispensar`) quando `dispensavel === true` (sem usar `alert`/`confirm` nativos ou emojis).
+
+---
+
 ## 🟢 Concluído: Fase 2 (Etapa 2) — Engine Web Push Edge-Native, Preferências Granulares e Cron de Lembretes de Véspera
 
 **Data/Contexto:** Implementação completa do sistema de Notificações Web Push 100% Edge-Native (RFC 8291 `aes128gcm` + RFC 8292 VAPID ES256 + proteção anti-SSRF), rotas autenticadas em `/api/notificacoes`, disparo assíncrono não-bloqueante em criação de eventos e avisos gerais, e Cron Trigger diário de lembretes de véspera (`0 22 * * *` — 19:00 BRT).

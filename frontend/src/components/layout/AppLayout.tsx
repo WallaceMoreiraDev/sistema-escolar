@@ -24,6 +24,7 @@ import { ThemeToggle } from '../ui/ThemeToggle';
 import { WelcomeModal } from '@/features/dashboard/components/WelcomeModal';
 import { ProfileModal } from './ProfileModal';
 import { WhatsNewModal } from './WhatsNewModal';
+import { DynamicAnnouncementModal } from '@/features/announcements/components/DynamicAnnouncementModal';
 import {
   hasSeenCurrentWhatsNew,
   markCurrentWhatsNewAsSeen,
@@ -638,6 +639,16 @@ export function AppLayout() {
       <WhatsNewModal
         isOpen={isWhatsNewOpen}
         onClose={handleCloseWhatsNew}
+      />
+
+      <DynamicAnnouncementModal
+        isBlockedByOtherModal={
+          isWelcomeModalOpen ||
+          isProfileModalOpen ||
+          isLogoutModalOpen ||
+          isInstallGuideOpen ||
+          isWhatsNewOpen
+        }
       />
 
       <ProfileModal
