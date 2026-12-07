@@ -125,6 +125,110 @@ export type Database = {
           },
         ]
       }
+      comunicados_plataforma: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          criado_por: string | null
+          cta_label: string | null
+          cta_url: string | null
+          dispensavel: boolean
+          estilo: string
+          expira_em: string | null
+          id: string
+          mensagem: string
+          publico_alvo: string
+          tipo: string
+          titulo: string
+          turma_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          criado_por?: string | null
+          cta_label?: string | null
+          cta_url?: string | null
+          dispensavel?: boolean
+          estilo?: string
+          expira_em?: string | null
+          id?: string
+          mensagem: string
+          publico_alvo?: string
+          tipo: string
+          titulo: string
+          turma_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          criado_por?: string | null
+          cta_label?: string | null
+          cta_url?: string | null
+          dispensavel?: boolean
+          estilo?: string
+          expira_em?: string | null
+          id?: string
+          mensagem?: string
+          publico_alvo?: string
+          tipo?: string
+          titulo?: string
+          turma_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "comunicados_plataforma_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comunicados_plataforma_turma_id_fkey"
+            columns: ["turma_id"]
+            isOneToOne: false
+            referencedRelation: "turmas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      comunicados_plataforma_dispensas: {
+        Row: {
+          comunicado_id: string
+          dispensado_em: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          comunicado_id: string
+          dispensado_em?: string
+          user_id?: string
+        }
+        Update: {
+          comunicado_id?: string
+          dispensado_em?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "comunicados_plataforma_dispensas_comunicado_id_fkey"
+            columns: ["comunicado_id"]
+            isOneToOne: false
+            referencedRelation: "comunicados_plataforma"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comunicados_plataforma_dispensas_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       configuracao_global: {
         Row: {
           id: number
@@ -667,6 +771,7 @@ export type Database = {
       get_my_turma_id: { Args: Record<PropertyKey, never>; Returns: string }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_lider: { Args: Record<PropertyKey, never>; Returns: boolean }
+      obter_estatisticas_admin: { Args: { p_turma_id?: string }; Returns: Json }
       promover_membro_lider: {
         Args: { p_membro_id: string }
         Returns: undefined
