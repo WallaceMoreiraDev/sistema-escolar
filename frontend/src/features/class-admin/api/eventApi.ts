@@ -6,12 +6,15 @@ import {
   EventAttachmentDTO,
   CreateEventPayload,
   UpdateEventPayload,
+  ExtractedEventDraftDTO,
 } from '@shared/types';
 import {
   eventIdParamSchema,
   attachmentParamSchema,
   listEventsQuerySchema,
   listAdminEventsQuerySchema,
+  extractEventTextSchema,
+  ExtractEventTextInput,
 } from '@shared/schemas/eventSchema';
 import { ApiError } from '@/utils/apiError';
 
@@ -344,5 +347,37 @@ export const eventApi = {
     }
 
     return (await res.json()) as ApiResponse<{ concluida: boolean }>;
+  },
+
+  /**
+   * Estrutura texto livre (lousa, ditado, Teams/WhatsApp) em rascunho de evento via IA Gemini.
+   * Rota: POST /api/turmas/eventos/extrair-texto
+   */
+  async extractFromText(
+    token: string,
+    payload: ExtractEventTextInput
+  ): Promise<ApiResponse<ExtractedEventDraftDTO>> {
+    const validated = extractEventTextSchema.parse(payload);
+
+    const res = await fetch(`${API_URL}/api/turmas/eventos/extrair-texto`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(validated),
+    });
+
+    if (!res.ok) {
+      const errorData = (await res.json().catch(() => null)) as ApiErrorResponse | null;
+      throw new ApiError(
+        errorData?.code || 'UNKNOWN_ERROR',
+        res.status,
+        errorData?.details,
+        errorData?.message
+      );
+    }
+
+    return (await res.json()) as ApiResponse<ExtractedEventDraftDTO>;
   },
 };

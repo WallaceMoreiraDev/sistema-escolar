@@ -21,6 +21,7 @@ import {
   EventDTO,
   CreateEventPayload,
   EventAttachmentDTO,
+  ExtractedEventDraftDTO,
 } from '@shared/types';
 import { FileDropzone } from '@/components/ui/FileDropzone';
 import type { AttachmentItemSummary } from '@/utils/attachmentUtils';
@@ -117,10 +118,11 @@ interface EventFormProps {
   isOpen: boolean;
   onClose: () => void;
   eventToEdit?: EventDTO | null;
+  initialDraft?: ExtractedEventDraftDTO | null;
   turmaId?: string;
 }
 
-export function EventForm({ isOpen, onClose, eventToEdit, turmaId }: EventFormProps) {
+export function EventForm({ isOpen, onClose, eventToEdit, initialDraft, turmaId }: EventFormProps) {
   const createEventMutation = useCreateEvent();
   const updateEventMutation = useUpdateEvent();
   const uploadAttachmentMutation = useUploadAttachment();
@@ -202,6 +204,31 @@ export function EventForm({ isOpen, onClose, eventToEdit, turmaId }: EventFormPr
       setExistingAttachments(eventToEdit.anexos || []);
       setPendingFiles([]);
       setErrorMessage(null);
+    } else if (isOpen && !eventToEdit && initialDraft) {
+      const pad = (n: number) => String(n).padStart(2, '0');
+      let formattedDate = '';
+      if (initialDraft.dataHoraLimite) {
+        const d = new Date(initialDraft.dataHoraLimite);
+        if (!Number.isNaN(d.getTime())) {
+          formattedDate = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        }
+      }
+      const formattedRefDate = initialDraft.dataReferencia
+        ? formatUtcToLocalDateInput(initialDraft.dataReferencia)
+        : '';
+
+      reset({
+        materia: initialDraft.materia || '',
+        categoria: initialDraft.categoria || 'Tarefa',
+        grupoDestinatario: initialDraft.grupoDestinatario || 'TODOS',
+        dataHoraLimite: formattedDate,
+        dataReferencia: formattedRefDate,
+        descricao: initialDraft.descricao || '',
+        links: initialDraft.links || [],
+      });
+      setExistingAttachments([]);
+      setPendingFiles([]);
+      setErrorMessage(null);
     } else if (isOpen && !eventToEdit) {
       reset({
         materia: '',
@@ -216,7 +243,7 @@ export function EventForm({ isOpen, onClose, eventToEdit, turmaId }: EventFormPr
       setPendingFiles([]);
       setErrorMessage(null);
     }
-  }, [eventToEdit, isOpen, reset]);
+  }, [eventToEdit, initialDraft, isOpen, reset]);
 
   const handleDeleteExistingAttachment = async (anexo: AttachmentItemSummary) => {
     if (!eventToEdit) return;
