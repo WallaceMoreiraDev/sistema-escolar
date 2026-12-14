@@ -204,6 +204,30 @@ export const listAdminEventsQuerySchema = z.object({
 
 export type ListAdminEventsQuery = z.infer<typeof listAdminEventsQuerySchema>;
 
+/**
+ * Schema de validação para o Cadastro Relâmpago (POST /api/turmas/eventos/extrair-texto).
+ */
+export const extractEventTextSchema = z.object({
+  texto: z
+    .string({ required_error: 'O texto da atividade é obrigatório.' })
+    .trim()
+    .min(5, 'Descreva a atividade com pelo menos 5 caracteres.')
+    .max(2000, 'O texto deve ter no máximo 2000 caracteres.'),
+  referenceNowIso: z
+    .string({ required_error: 'A data de referência atual é obrigatória.' })
+    .refine((val) => !isNaN(Date.parse(val)), {
+      message: 'A data de referência deve estar em formato ISO 8601 UTC válido.',
+    }),
+  timeZone: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .default('America/Sao_Paulo'),
+});
+
+export type ExtractEventTextInput = z.infer<typeof extractEventTextSchema>;
+
 // ============================================================================
 // Schemas Legados de Formulário (Preservados para compatibilidade do Frontend)
 // ============================================================================
