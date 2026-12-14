@@ -242,6 +242,32 @@ export class PushDispatcherService {
     },
     autorId: string
   ): Promise<BatchDispatchStats> {
+    const prefix = formatEventCategoryPrefix(event.categoria);
+    const title = truncateText(`${prefix}: ${event.materia}`, 80);
+    const formattedLimit = formatDateTimeBRT(event.data_hora_limite);
+    const summaryPrefix = formattedLimit ? `Entrega em ${formattedLimit}` : 'Nova atividade publicada';
+    const rawBody = event.descricao
+      ? `${summaryPrefix} — ${event.descricao}`
+      : summaryPrefix;
+    const body = truncateText(rawBody, 140);
+    const url = `/app/minha-turma/evento/${event.id}`;
+
+    // Grava no Inbox in-app de todos os alunos elegíveis (independente de Web Push)
+    try {
+      await this.repo.createEventInboxNotifications({
+        turmaId: event.turma_id,
+        grupoDestinatario: event.grupo_destinatario || 'TODOS',
+        tipo: 'NOVA_ATIVIDADE',
+        titulo: title,
+        mensagem: body,
+        urlDestino: url,
+        autorId,
+        eventoId: event.id,
+      });
+    } catch {
+      // Falha ao gravar Inbox não deve interromper o disparo de Web Push
+    }
+
     const targets = await this.repo.findEventSubscriptions({
       turmaId: event.turma_id,
       grupoDestinatario: event.grupo_destinatario || 'TODOS',
@@ -254,19 +280,10 @@ export class PushDispatcherService {
       return { sentCount: 0, expiredRemovedCount: 0, failedCount: 0 };
     }
 
-    const prefix = formatEventCategoryPrefix(event.categoria);
-    const title = truncateText(`${prefix}: ${event.materia}`, 80);
-    const formattedLimit = formatDateTimeBRT(event.data_hora_limite);
-    const summaryPrefix = formattedLimit ? `Entrega em ${formattedLimit}` : 'Nova atividade publicada';
-    const rawBody = event.descricao
-      ? `${summaryPrefix} — ${event.descricao}`
-      : summaryPrefix;
-    const body = truncateText(rawBody, 140);
-
     const payload: WebPushPayloadDTO = {
       title,
       body,
-      url: `/app/minha-turma/evento/${event.id}`,
+      url,
       tag: `evento-${event.id}`,
       type: 'NOVA_ATIVIDADE',
     };
@@ -287,21 +304,34 @@ export class PushDispatcherService {
     },
     autorId: string
   ): Promise<BatchDispatchStats> {
+    const isUrgent = notice.badge_destaque === 'Urgente';
+    const titlePrefix = isUrgent ? '[Urgente] ' : '';
+    const title = truncateText(`${titlePrefix}${notice.titulo}`, 90);
+    const body = truncateText(`${notice.remetente} — ${notice.mensagem}`, 150);
+    const url = `/app/mural/aviso/${notice.id}`;
+
+    // Grava no Inbox in-app de todos os usuários elegíveis (independente de Web Push)
+    try {
+      await this.repo.createGeneralNoticeInboxNotifications({
+        titulo: title,
+        mensagem: body,
+        urlDestino: url,
+        autorId,
+      });
+    } catch {
+      // Falha ao gravar Inbox não deve interromper o disparo de Web Push
+    }
+
     const targets = await this.repo.findGeneralNoticeSubscriptions(autorId);
 
     if (targets.length === 0) {
       return { sentCount: 0, expiredRemovedCount: 0, failedCount: 0 };
     }
 
-    const isUrgent = notice.badge_destaque === 'Urgente';
-    const titlePrefix = isUrgent ? '[Urgente] ' : '';
-    const title = truncateText(`${titlePrefix}${notice.titulo}`, 90);
-    const body = truncateText(`${notice.remetente} — ${notice.mensagem}`, 150);
-
     const payload: WebPushPayloadDTO = {
       title,
       body,
-      url: `/app/mural/aviso/${notice.id}`,
+      url,
       tag: `aviso-${notice.id}`,
       type: 'AVISO_GERAL',
     };
@@ -330,6 +360,30 @@ export class PushDispatcherService {
         continue;
       }
 
+      const timePart = formatTimeBRT(event.data_hora_limite);
+      const timeLabel = timePart ? `prazo às ${timePart}` : 'prazo amanhã';
+      const rawBody = event.descricao
+        ? `${event.categoria} — ${timeLabel}. ${event.descricao}`
+        : `${event.categoria} — ${timeLabel}.`;
+      const title = truncateText(`Lembrete de amanhã: ${event.materia}`, 85);
+      const body = truncateText(rawBody, 145);
+      const url = `/app/minha-turma/evento/${event.id}`;
+
+      try {
+        await this.repo.createEventInboxNotifications({
+          turmaId: event.turma_id,
+          grupoDestinatario: event.grupo_destinatario || 'TODOS',
+          tipo: 'LEMBRETE_VESPERA',
+          titulo: title,
+          mensagem: body,
+          urlDestino: url,
+          autorId: null,
+          eventoId: event.id,
+        });
+      } catch {
+        // Falha ao gravar Inbox não deve interromper os lembretes Push
+      }
+
       const targets = await this.repo.findEventSubscriptions({
         turmaId: event.turma_id,
         grupoDestinatario: event.grupo_destinatario || 'TODOS',
@@ -342,16 +396,10 @@ export class PushDispatcherService {
         continue;
       }
 
-      const timePart = formatTimeBRT(event.data_hora_limite);
-      const timeLabel = timePart ? `prazo às ${timePart}` : 'prazo amanhã';
-      const rawBody = event.descricao
-        ? `${event.categoria} — ${timeLabel}. ${event.descricao}`
-        : `${event.categoria} — ${timeLabel}.`;
-
       const payload: WebPushPayloadDTO = {
-        title: truncateText(`Lembrete de amanhã: ${event.materia}`, 85),
-        body: truncateText(rawBody, 145),
-        url: `/app/minha-turma/evento/${event.id}`,
+        title,
+        body,
+        url,
         tag: `lembrete-${event.id}`,
         type: 'LEMBRETE_VESPERA',
       };
