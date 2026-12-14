@@ -4,6 +4,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import './index.css';
 import { ApiError } from './utils/apiError';
+import { reloadOnceForChunkError } from './utils/chunkRecovery';
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    reloadOnceForChunkError();
+  });
+}
 
 export const queryClient = new QueryClient({
   defaultOptions: {

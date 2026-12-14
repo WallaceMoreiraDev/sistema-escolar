@@ -1,44 +1,46 @@
-import React, { lazy, Suspense } from 'react';
+import React, { Suspense } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AuthPage } from '@/features/auth/AuthPage';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { ProtectedRoute } from '@/components/layout/ProtectedRoute';
 import { RoleProtectedRoute } from '@/components/layout/RoleProtectedRoute';
 import { RootRedirect } from '@/components/layout/RootRedirect';
+import { RouteErrorBoundary } from '@/components/layout/RouteErrorBoundary';
 import { RouteLoadingSkeleton, ModalRouteLoadingSkeleton } from '@/components/ui/RouteLoadingSkeleton';
+import { lazyWithRetry } from '@/utils/chunkRecovery';
 
 // Carregamento sob demanda (Code Splitting) das páginas da aplicação
-const DashboardPage = lazy(() =>
+const DashboardPage = lazyWithRetry(() =>
   import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage }))
 );
-const MuralPage = lazy(() =>
+const MuralPage = lazyWithRetry(() =>
   import('@/features/mural/MuralPage').then((m) => ({ default: m.MuralPage }))
 );
-const CalendarPage = lazy(() =>
+const CalendarPage = lazyWithRetry(() =>
   import('@/features/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage }))
 );
-const EventModal = lazy(() =>
+const EventModal = lazyWithRetry(() =>
   import('@/features/calendar/components/EventModal').then((m) => ({ default: m.EventModal }))
 );
-const NoticeModal = lazy(() =>
+const NoticeModal = lazyWithRetry(() =>
   import('@/features/mural/components/NoticeModal').then((m) => ({ default: m.NoticeModal }))
 );
-const ClassAdminPage = lazy(() =>
+const ClassAdminPage = lazyWithRetry(() =>
   import('@/features/class-admin/ClassAdminPage').then((m) => ({ default: m.ClassAdminPage }))
 );
-const SystemAdminPage = lazy(() =>
+const SystemAdminPage = lazyWithRetry(() =>
   import('@/features/system-admin/SystemAdminPage').then((m) => ({ default: m.SystemAdminPage }))
 );
-const ActiveClassesPage = lazy(() =>
+const ActiveClassesPage = lazyWithRetry(() =>
   import('@/features/system-admin/ActiveClassesPage').then((m) => ({ default: m.ActiveClassesPage }))
 );
-const OnboardingPage = lazy(() =>
+const OnboardingPage = lazyWithRetry(() =>
   import('@/features/onboarding/OnboardingPage').then((m) => ({ default: m.OnboardingPage }))
 );
-const PrivacyPolicyPage = lazy(() =>
+const PrivacyPolicyPage = lazyWithRetry(() =>
   import('@/features/privacy/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage }))
 );
-const InviteJoinPage = lazy(() =>
+const InviteJoinPage = lazyWithRetry(() =>
   import('@/features/class-requests/InviteJoinPage').then((m) => ({ default: m.InviteJoinPage }))
 );
 
@@ -52,21 +54,26 @@ export const router = createBrowserRouter([
   {
     path: '/',
     element: <RootRedirect />,
+    errorElement: <RouteErrorBoundary />,
   },
   {
     path: '/login',
     element: <AuthPage />,
+    errorElement: <RouteErrorBoundary />,
   },
   {
     path: '/privacidade',
     element: withSuspense(PrivacyPolicyPage),
+    errorElement: <RouteErrorBoundary />,
   },
   {
     path: '/convite/:codigo',
     element: withSuspense(InviteJoinPage),
+    errorElement: <RouteErrorBoundary />,
   },
   {
     element: <ProtectedRoute />,
+    errorElement: <RouteErrorBoundary />,
     children: [
       {
         path: '/onboarding',
