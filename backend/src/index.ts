@@ -24,6 +24,41 @@ import { PushDispatcherService } from "./services/pushDispatcherService";
 const CRON_ATTACHMENT_PURGE = "0 6 * * *";
 const CRON_EVE_REMINDERS = "0 22 * * *";
 
+/**
+ * Extrai metadados seguros de erro (inclusive objetos `PostgrestError` do Supabase que não estendem `Error`)
+ * para registro estruturado nos logs de cron, sem expor dados sensíveis ou stack traces longos.
+ */
+function extractSafeErrorMeta(error: unknown): {
+  errorName: string;
+  errorCode?: string;
+  errorMessage?: string;
+} {
+  if (error instanceof Error) {
+    return {
+      errorName: error.name || "Error",
+      errorMessage: error.message ? error.message.slice(0, 300) : undefined,
+    };
+  }
+
+  if (typeof error === "object" && error !== null) {
+    const record = error as Record<string, unknown>;
+    const name = typeof record.name === "string" && record.name ? record.name : "NonErrorException";
+    const code = typeof record.code === "string" && record.code ? record.code : undefined;
+    const message =
+      typeof record.message === "string" && record.message
+        ? record.message.slice(0, 300)
+        : undefined;
+
+    return {
+      errorName: name,
+      ...(code ? { errorCode: code } : {}),
+      ...(message ? { errorMessage: message } : {}),
+    };
+  }
+
+  return { errorName: "UnknownError" };
+}
+
 // Define the Bindings (Env Vars) and Variables (Context State) for the app
 type AppBindings = {
   Bindings: EnvConfig;
@@ -131,7 +166,7 @@ async function runScheduledAttachmentPurge(
       JSON.stringify({
         event: "cron_expurgo_anexos_failed",
         cron: controller.cron,
-        errorName: error instanceof Error ? error.name : "UnknownError",
+        ...extractSafeErrorMeta(error),
       })
     );
   }
@@ -192,7 +227,7 @@ async function runScheduledEveReminders(
       JSON.stringify({
         event: "cron_lembretes_vespera_failed",
         cron: controller.cron,
-        errorName: error instanceof Error ? error.name : "UnknownError",
+        ...extractSafeErrorMeta(error),
       })
     );
   }
