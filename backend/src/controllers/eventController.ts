@@ -2,6 +2,7 @@ import { Context } from 'hono';
 import { EventRepository } from '../repositories/eventRepository';
 import { UserRepository } from '../repositories/userRepository';
 import { EventService } from '../services/eventService';
+import { EventExtractionService } from '../services/eventExtractionService';
 import { ModerationService } from '../services/moderationService';
 import { PushDispatcherService } from '../services/pushDispatcherService';
 import { validateEnv } from '../env';
@@ -16,12 +17,14 @@ import {
   EventAttachmentDTO,
   CreateEventPayload,
   UpdateEventPayload,
+  ExtractedEventDraftDTO,
 } from '@shared/types';
 import {
   ListEventsQuery,
   ListAdminEventsQuery,
   EventIdParam,
   AttachmentParam,
+  ExtractEventTextInput,
 } from '@shared/schemas/eventSchema';
 import { AttachmentDownloadQuery } from '@shared/schemas/attachmentSchema';
 import { ClassIdQuery } from '@shared/schemas/linkSchema';
@@ -357,6 +360,25 @@ export class EventController {
     const response: ApiResponse<AttachmentDownloadResponseDTO> = {
       success: true,
       data: downloadData,
+    };
+
+    return c.json(response, 200);
+  }
+
+  /**
+   * POST /api/turmas/eventos/extrair-texto
+   * Estrutura texto livre (lousa, ditado, Teams/WhatsApp) em rascunho de evento via Gemini.
+   */
+  static async extractFromText(c: Context) {
+    const body = c.get('validBody') as ExtractEventTextInput;
+    const env = validateEnv(c.env);
+
+    const extractionService = new EventExtractionService(env.GEMINI_API_KEY);
+    const draft = await extractionService.extractFromText(body);
+
+    const response: ApiResponse<ExtractedEventDraftDTO> = {
+      success: true,
+      data: draft,
     };
 
     return c.json(response, 200);

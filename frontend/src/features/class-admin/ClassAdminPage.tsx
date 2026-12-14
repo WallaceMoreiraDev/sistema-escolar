@@ -95,7 +95,14 @@ export function ClassAdminPage() {
         />
 
         {/* ÁREA 2: Gestão de Eventos (CRUD) */}
-        <EventManagementSection turmaId={turmaId} />
+        <EventManagementSection
+          turmaId={turmaId}
+          turmaNome={
+            isGlobalAdminView
+              ? inspectedClass?.nomeOficial || inspectedClass?.name
+              : user?.turma?.nomeOficial
+          }
+        />
 
         {/* ÁREA 3: Gestão de Membros */}
         <MemberManagementSection turmaId={turmaId} />

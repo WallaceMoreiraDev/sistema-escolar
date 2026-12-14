@@ -75,3 +75,17 @@ export interface UpdateEventPayload {
   links?: EventLinkDTO[];
   grupoDestinatario?: GrupoDestinatario;
 }
+
+/**
+ * Rascunho estruturado retornado pelo Cadastro Relâmpago (POST /api/turmas/eventos/extrair-texto).
+ * Sempre revisado pelo usuário antes de criar o evento definitivo.
+ */
+export interface ExtractedEventDraftDTO {
+  materia: string | null;
+  categoria: EventoCategoria | null;
+  dataHoraLimite: string | null;
+  dataReferencia: string | null;
+  descricao: string | null;
+  grupoDestinatario: GrupoDestinatario;
+  links: EventLinkDTO[];
+}
