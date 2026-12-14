@@ -23,7 +23,7 @@ export function ProtectedRoute() {
 
   useEffect(() => {
     if (isUnauthorized) {
-      signOut();
+      void signOut({ preservePushSubscription: true });
     }
   }, [isUnauthorized, signOut]);
 
