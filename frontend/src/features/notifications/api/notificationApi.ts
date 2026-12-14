@@ -2,6 +2,7 @@ import type {
   ApiErrorResponse,
   ApiResponse,
   DeletePushSubscriptionPayload,
+  InboxNotificationsResponseDTO,
   NotificationPreferencesDTO,
   PushConfigStatusDTO,
   RegisterPushSubscriptionPayload,
@@ -142,6 +143,71 @@ export const notificationApi = {
     }
 
     return (await res.json()) as ApiResponse<TestPushResultDTO>;
+  },
+
+  /**
+   * Lista o histórico paginado de notificações in-app do usuário autenticado.
+   * Rota: GET /api/notificacoes?page=1&limit=5
+   */
+  async listInbox(
+    token: string,
+    page = 1,
+    limit = 5
+  ): Promise<ApiResponse<InboxNotificationsResponseDTO>> {
+    const searchParams = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+    });
+
+    const res = await fetch(`${API_URL}/api/notificacoes?${searchParams.toString()}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!res.ok) {
+      await parseErrorResponse(res);
+    }
+
+    return (await res.json()) as ApiResponse<InboxNotificationsResponseDTO>;
+  },
+
+  /**
+   * Marca uma notificação específica como lida.
+   * Rota: PATCH /api/notificacoes/:id/lida
+   */
+  async markAsRead(token: string, id: string): Promise<ApiResponse<{ read: boolean }>> {
+    const res = await fetch(`${API_URL}/api/notificacoes/${encodeURIComponent(id)}/lida`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!res.ok) {
+      await parseErrorResponse(res);
+    }
+
+    return (await res.json()) as ApiResponse<{ read: boolean }>;
+  },
+
+  /**
+   * Marca todas as notificações não lidas do usuário como lidas.
+   * Rota: PATCH /api/notificacoes/ler-todas
+   */
+  async markAllAsRead(token: string): Promise<ApiResponse<{ markedCount: number }>> {
+    const res = await fetch(`${API_URL}/api/notificacoes/ler-todas`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!res.ok) {
+      await parseErrorResponse(res);
+    }
+
+    return (await res.json()) as ApiResponse<{ markedCount: number }>;
   },
 };
 

@@ -43,6 +43,9 @@ const PrivacyPolicyPage = lazyWithRetry(() =>
 const InviteJoinPage = lazyWithRetry(() =>
   import('@/features/class-requests/InviteJoinPage').then((m) => ({ default: m.InviteJoinPage }))
 );
+const NotificationsPage = lazyWithRetry(() =>
+  import('@/features/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
+);
 
 const withSuspense = (Component: React.ComponentType, isModal = false) => (
   <Suspense fallback={isModal ? <ModalRouteLoadingSkeleton /> : <RouteLoadingSkeleton />}>
@@ -86,6 +89,10 @@ export const router = createBrowserRouter([
           {
             path: 'dashboard',
             element: withSuspense(DashboardPage),
+          },
+          {
+            path: 'notificacoes',
+            element: withSuspense(NotificationsPage),
           },
           {
             path: 'mural',
