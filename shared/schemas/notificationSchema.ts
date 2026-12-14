@@ -104,3 +104,22 @@ export const testPushSchema = z.object({
 });
 
 export type TestPushInput = z.infer<typeof testPushSchema>;
+
+/**
+ * Query params para listagem paginada do Inbox de notificações (GET /api/notificacoes).
+ */
+export const listInboxNotificationsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(20).default(5),
+});
+
+export type ListInboxNotificationsQuery = z.infer<typeof listInboxNotificationsQuerySchema>;
+
+/**
+ * Param de rota para marcar notificação individual como lida (PATCH /api/notificacoes/:id/lida).
+ */
+export const notificationIdParamSchema = z.object({
+  id: z.string().uuid('ID da notificação deve ser um UUID válido.'),
+});
+
+export type NotificationIdParam = z.infer<typeof notificationIdParamSchema>;

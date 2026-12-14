@@ -1,4 +1,6 @@
+import { PaginationMeta } from '@shared/types/api.types';
 import {
+  InboxNotificationsResponseDTO,
   NotificationPreferencesDTO,
   PushConfigStatusDTO,
   RegisterPushSubscriptionPayload,
@@ -153,5 +155,52 @@ export class NotificationService {
       sentCount: sentIds.length,
       expiredRemovedCount: expiredIds.length,
     };
+  }
+
+  /**
+   * Lista o histórico paginado de notificações in-app do usuário autenticado.
+   */
+  async listInbox(
+    userId: string,
+    page: number,
+    limit: number
+  ): Promise<{
+    data: InboxNotificationsResponseDTO;
+    pagination: PaginationMeta;
+  }> {
+    const result = await this.repo.listInboxNotifications(userId, page, limit);
+    const totalPages = Math.max(1, Math.ceil(result.total / limit));
+
+    return {
+      data: {
+        items: result.items,
+        unreadCount: result.unreadCount,
+      },
+      pagination: {
+        page,
+        limit,
+        total: result.total,
+        totalPages,
+      },
+    };
+  }
+
+  /**
+   * Marca uma notificação individual do Inbox como lida (lança 404 caso não pertença ao usuário).
+   */
+  async markInboxAsRead(userId: string, notificationId: string): Promise<{ read: boolean }> {
+    const updated = await this.repo.markInboxNotificationAsRead(userId, notificationId);
+    if (!updated) {
+      throw new AppError('NOT_FOUND', 404, 'Notificação não encontrada.');
+    }
+    return { read: true };
+  }
+
+  /**
+   * Marca todas as notificações não lidas do usuário como lidas.
+   */
+  async markAllInboxAsRead(userId: string): Promise<{ markedCount: number }> {
+    const markedCount = await this.repo.markAllInboxNotificationsAsRead(userId);
+    return { markedCount };
   }
 }

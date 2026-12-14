@@ -2,6 +2,7 @@ import { Context } from 'hono';
 import {
   ApiResponse,
   DeletePushSubscriptionPayload,
+  InboxNotificationsResponseDTO,
   NotificationPreferencesDTO,
   PushConfigStatusDTO,
   RegisterPushSubscriptionPayload,
@@ -9,6 +10,10 @@ import {
   TestPushResultDTO,
   UpdateNotificationPreferencesPayload,
 } from '@shared/types';
+import {
+  ListInboxNotificationsQuery,
+  NotificationIdParam,
+} from '@shared/schemas/notificationSchema';
 import { validateEnv } from '../env';
 import { NotificationRepository } from '../repositories/notificationRepository';
 import { NotificationService } from '../services/notificationService';
@@ -125,6 +130,74 @@ export class NotificationController {
     const result = await service.sendTestPush(user.id, vapid, body.endpoint);
 
     const response: ApiResponse<TestPushResultDTO> = {
+      success: true,
+      data: result,
+    };
+
+    return c.json(response, 200);
+  }
+
+  /**
+   * GET /api/notificacoes
+   * Lista o histórico paginado de notificações in-app do usuário autenticado.
+   */
+  static async listInbox(c: Context) {
+    const supabase = c.get('supabase');
+    const user = c.get('user');
+    const { page, limit } = c.get('validQuery') as ListInboxNotificationsQuery;
+
+    const repo = new NotificationRepository(supabase);
+    const service = new NotificationService(repo);
+
+    const result = await service.listInbox(user.id, page, limit);
+
+    const response: ApiResponse<InboxNotificationsResponseDTO> = {
+      success: true,
+      data: result.data,
+      meta: {
+        pagination: result.pagination,
+      },
+    };
+
+    return c.json(response, 200);
+  }
+
+  /**
+   * PATCH /api/notificacoes/:id/lida
+   * Marca uma notificação específica do usuário como lida.
+   */
+  static async markAsRead(c: Context) {
+    const supabase = c.get('supabase');
+    const user = c.get('user');
+    const { id } = c.get('validParams') as NotificationIdParam;
+
+    const repo = new NotificationRepository(supabase);
+    const service = new NotificationService(repo);
+
+    const result = await service.markInboxAsRead(user.id, id);
+
+    const response: ApiResponse<{ read: boolean }> = {
+      success: true,
+      data: result,
+    };
+
+    return c.json(response, 200);
+  }
+
+  /**
+   * PATCH /api/notificacoes/ler-todas
+   * Marca todas as notificações não lidas do usuário como lidas.
+   */
+  static async markAllAsRead(c: Context) {
+    const supabase = c.get('supabase');
+    const user = c.get('user');
+
+    const repo = new NotificationRepository(supabase);
+    const service = new NotificationService(repo);
+
+    const result = await service.markAllInboxAsRead(user.id);
+
+    const response: ApiResponse<{ markedCount: number }> = {
       success: true,
       data: result,
     };

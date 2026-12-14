@@ -17,6 +17,7 @@ import {
 import { useAuth } from '@/features/auth/contexts/AuthContext';
 import { usePWAInstall } from '@/hooks/usePWAInstall';
 import { usePushNotifications } from '@/features/notifications/hooks/usePushNotifications';
+import { useNotificationInbox } from '@/features/notifications/hooks/useNotificationInbox';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { OfflineBanner } from '../ui/OfflineBanner';
 import { PWAInstallGuideModal } from '../ui/PWAInstallGuideModal';
@@ -49,7 +50,7 @@ interface SidebarProps {
   onOpenInstall: () => void;
   onLogout: () => void;
   showInstallButton: boolean;
-  pushIndicatorStatus: 'active' | 'ready' | 'none';
+  unreadInboxCount: number;
 }
 
 interface MobileNavProps {
@@ -71,7 +72,7 @@ export function Sidebar({
   onOpenInstall,
   onLogout,
   showInstallButton,
-  pushIndicatorStatus,
+  unreadInboxCount,
 }: SidebarProps) {
   const location = useLocation();
   const isActive = (path: string) => location.pathname === path;
@@ -106,22 +107,23 @@ export function Sidebar({
 
         <div className="flex items-center gap-1.5">
           <ThemeToggle variant="icon" />
-          <button
-            type="button"
-            onClick={onOpenProfile}
-            className="relative p-2 text-slate-500 dark:text-slate-400 hover:text-primary dark:hover:text-primary hover:bg-primary/10 rounded-xl transition-colors cursor-pointer"
-            title="Configurar notificações e perfil"
-            aria-label="Configurar notificações"
+          <Link
+            to="/app/notificacoes"
+            className={`relative p-2 rounded-xl transition-colors cursor-pointer ${
+              isActive('/app/notificacoes')
+                ? 'bg-primary/10 text-primary'
+                : 'text-slate-500 dark:text-slate-400 hover:text-primary dark:hover:text-primary hover:bg-primary/10'
+            }`}
+            title="Abrir histórico de notificações"
+            aria-label="Abrir notificações"
           >
             <Bell className="w-4 h-4" />
-            {pushIndicatorStatus !== 'none' && (
-              <span
-                className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-white dark:ring-slate-900 ${
-                  pushIndicatorStatus === 'active' ? 'bg-emerald-500' : 'bg-primary'
-                }`}
-              />
+            {unreadInboxCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-primary text-primary-foreground text-[9px] font-extrabold flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
+                {unreadInboxCount > 9 ? '9+' : unreadInboxCount}
+              </span>
             )}
-          </button>
+          </Link>
         </div>
       </div>
 
@@ -492,6 +494,7 @@ export function AppLayout() {
     isCheckingDevice: isCheckingPushDevice,
     isConfigLoading: isPushConfigLoading,
   } = usePushNotifications();
+  const { unreadCount: unreadInboxCount } = useNotificationInbox(1);
 
   const [isWelcomeModalOpen, setIsWelcomeModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
@@ -551,7 +554,7 @@ export function AppLayout() {
         onOpenInstall={() => void handleOpenInstall()}
         onLogout={() => setIsLogoutModalOpen(true)}
         showInstallButton={!isInstalled}
-        pushIndicatorStatus={pushIndicatorStatus}
+        unreadInboxCount={unreadInboxCount}
       />
       <MobileNav
         onOpenWelcome={() => setIsWelcomeModalOpen(true)}
@@ -581,22 +584,19 @@ export function AppLayout() {
           <div className="flex items-center gap-2">
             <ThemeToggle variant="icon" className="rounded-full" />
 
-            <button
-              type="button"
-              onClick={() => setIsProfileModalOpen(true)}
+            <Link
+              to="/app/notificacoes"
               className="relative p-2 bg-slate-100/90 dark:bg-slate-800/90 hover:bg-slate-200/70 dark:hover:bg-slate-700/80 border border-slate-200/80 dark:border-slate-700/80 rounded-full text-slate-600 dark:text-slate-300 hover:text-primary dark:hover:text-primary shadow-sm transition-all active:scale-95 cursor-pointer"
-              title="Configurar notificações"
-              aria-label="Configurar notificações"
+              title="Abrir histórico de notificações"
+              aria-label="Abrir notificações"
             >
               <Bell className="w-4 h-4" />
-              {pushIndicatorStatus !== 'none' && (
-                <span
-                  className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-white dark:ring-slate-900 ${
-                    pushIndicatorStatus === 'active' ? 'bg-emerald-500' : 'bg-primary'
-                  }`}
-                />
+              {unreadInboxCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-primary text-primary-foreground text-[9px] font-extrabold flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
+                  {unreadInboxCount > 9 ? '9+' : unreadInboxCount}
+                </span>
               )}
-            </button>
+            </Link>
 
             <button
               type="button"
@@ -626,7 +626,7 @@ export function AppLayout() {
           </div>
 
           <div className="relative z-10 w-full max-w-5xl mx-auto p-4 md:p-8">
-            <Outlet />
+            <Outlet context={{ openPushSettings: () => setIsProfileModalOpen(true) }} />
           </div>
         </main>
       </div>

@@ -1,6 +1,9 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '@shared/types/database.types';
-import { RegisterPushSubscriptionPayload } from '@shared/types/notification.types';
+import {
+  InboxNotificationDTO,
+  RegisterPushSubscriptionPayload,
+} from '@shared/types/notification.types';
 import { RawNotificationPreferences } from '../dtos/notificationDto';
 
 export interface PushSubscriptionRecord {
@@ -295,5 +298,156 @@ export class NotificationRepository {
     if (error) {
       throw error;
     }
+  }
+
+  // ===========================================================================
+  // MÉTODOS DO INBOX / HISTÓRICO IN-APP (Escopo do usuário via RLS)
+  // ===========================================================================
+
+  /**
+   * Lista o histórico de notificações in-app do usuário paginado e ordenado por `created_at DESC`,
+   * retornando também o total de notificações e a contagem de não lidas.
+   */
+  async listInboxNotifications(
+    userId: string,
+    page: number,
+    limit: number
+  ): Promise<{
+    items: InboxNotificationDTO[];
+    total: number;
+    unreadCount: number;
+  }> {
+    const from = (page - 1) * limit;
+    const to = from + limit - 1;
+
+    const [listResult, unreadResult] = await Promise.all([
+      this.supabase
+        .from('notificacoes_usuario')
+        .select('id, tipo, titulo, mensagem, url_destino, lida_em, created_at', {
+          count: 'exact',
+        })
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .range(from, to),
+      this.supabase
+        .from('notificacoes_usuario')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', userId)
+        .is('lida_em', null),
+    ]);
+
+    if (listResult.error) {
+      throw listResult.error;
+    }
+    if (unreadResult.error) {
+      throw unreadResult.error;
+    }
+
+    const items: InboxNotificationDTO[] = (listResult.data || []).map((row) => ({
+      id: row.id,
+      tipo: row.tipo as InboxNotificationDTO['tipo'],
+      titulo: row.titulo,
+      mensagem: row.mensagem,
+      urlDestino: row.url_destino,
+      lidaEm: row.lida_em,
+      createdAt: row.created_at,
+    }));
+
+    return {
+      items,
+      total: listResult.count ?? 0,
+      unreadCount: unreadResult.count ?? 0,
+    };
+  }
+
+  /**
+   * Marca uma notificação específica do usuário como lida de forma idempotente.
+   */
+  async markInboxNotificationAsRead(userId: string, notificationId: string): Promise<boolean> {
+    const { data, error } = await this.supabase
+      .from('notificacoes_usuario')
+      .update({ lida_em: new Date().toISOString() })
+      .eq('id', notificationId)
+      .eq('user_id', userId)
+      .select('id')
+      .maybeSingle();
+
+    if (error) {
+      throw error;
+    }
+
+    return Boolean(data);
+  }
+
+  /**
+   * Marca todas as notificações não lidas do usuário como lidas.
+   */
+  async markAllInboxNotificationsAsRead(userId: string): Promise<number> {
+    const { data, error } = await this.supabase
+      .from('notificacoes_usuario')
+      .update({ lida_em: new Date().toISOString() })
+      .eq('user_id', userId)
+      .is('lida_em', null)
+      .select('id');
+
+    if (error) {
+      throw error;
+    }
+
+    return data?.length ?? 0;
+  }
+
+  /**
+   * Gera notificações in-app em lote para um evento da turma (`service_role` only).
+   */
+  async createEventInboxNotifications(params: {
+    turmaId: string;
+    grupoDestinatario: string;
+    tipo: 'NOVA_ATIVIDADE' | 'LEMBRETE_VESPERA';
+    titulo: string;
+    mensagem: string;
+    urlDestino: string;
+    autorId?: string | null;
+    eventoId?: string | null;
+  }): Promise<number> {
+    const { data, error } = await this.supabase.rpc('criar_notificacoes_inbox_evento', {
+      p_turma_id: params.turmaId,
+      p_grupo_destinatario: params.grupoDestinatario,
+      p_tipo: params.tipo,
+      p_titulo: params.titulo,
+      p_mensagem: params.mensagem,
+      p_url_destino: params.urlDestino,
+      p_autor_id: params.autorId ?? undefined,
+      p_evento_id: params.eventoId ?? undefined,
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    return typeof data === 'number' ? data : 0;
+  }
+
+  /**
+   * Gera notificações in-app em lote para um aviso do Mural Geral (`service_role` only).
+   */
+  async createGeneralNoticeInboxNotifications(params: {
+    titulo: string;
+    mensagem: string;
+    urlDestino: string;
+    autorId?: string | null;
+  }): Promise<number> {
+    const { data, error } = await this.supabase.rpc('criar_notificacoes_inbox_mural', {
+      p_titulo: params.titulo,
+      p_mensagem: params.mensagem,
+      p_url_destino: params.urlDestino,
+      p_autor_id: params.autorId ?? undefined,
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    return typeof data === 'number' ? data : 0;
   }
 }

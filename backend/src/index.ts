@@ -153,12 +153,27 @@ async function runScheduledAttachmentPurge(
 
     const result = await eventService.expurgateOldAttachments();
 
+    let purgedNotificationsCount = 0;
+    try {
+      const { data: purgedCount } = await adminSupabase.rpc('expurgar_notificacoes_antigas');
+      purgedNotificationsCount = typeof purgedCount === 'number' ? purgedCount : 0;
+    } catch (inboxPurgeError) {
+      console.error(
+        JSON.stringify({
+          event: "cron_expurgo_notificacoes_failed",
+          cron: controller.cron,
+          ...extractSafeErrorMeta(inboxPurgeError),
+        })
+      );
+    }
+
     console.info(
       JSON.stringify({
         event: "cron_expurgo_anexos_completed",
         cron: controller.cron,
         expurgatedCount: result.expurgatedCount,
         byBucket: result.byBucket,
+        purgedNotificationsCount,
       })
     );
   } catch (error) {

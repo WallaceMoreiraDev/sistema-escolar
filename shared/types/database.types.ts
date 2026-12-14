@@ -521,6 +521,47 @@ export type Database = {
           },
         ]
       }
+      notificacoes_usuario: {
+        Row: {
+          created_at: string
+          id: string
+          lida_em: string | null
+          mensagem: string
+          tipo: string
+          titulo: string
+          url_destino: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          lida_em?: string | null
+          mensagem: string
+          tipo: string
+          titulo: string
+          url_destino?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lida_em?: string | null
+          mensagem?: string
+          tipo?: string
+          titulo?: string
+          url_destino?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notificacoes_usuario_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       push_subscriptions: {
         Row: {
           auth: string
@@ -746,11 +787,34 @@ export type Database = {
           user_id: string
         }[]
       }
+      criar_notificacoes_inbox_evento: {
+        Args: {
+          p_autor_id?: string
+          p_evento_id?: string
+          p_grupo_destinatario: string
+          p_mensagem: string
+          p_tipo: string
+          p_titulo: string
+          p_turma_id: string
+          p_url_destino: string
+        }
+        Returns: number
+      }
+      criar_notificacoes_inbox_mural: {
+        Args: {
+          p_autor_id?: string
+          p_mensagem: string
+          p_titulo: string
+          p_url_destino: string
+        }
+        Returns: number
+      }
       entrar_turma_por_codigo: {
         Args: { p_codigo_convite: string }
         Returns: Json
       }
       excluir_turma: { Args: { p_turma_id: string }; Returns: undefined }
+      expurgar_notificacoes_antigas: { Args: never; Returns: number }
       expulsar_membro_turma: {
         Args: { p_membro_id: string }
         Returns: undefined
