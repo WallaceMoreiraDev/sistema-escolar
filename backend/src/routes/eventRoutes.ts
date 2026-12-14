@@ -14,6 +14,7 @@ import {
   listEventsQuerySchema,
   listAdminEventsQuerySchema,
   attachmentParamSchema,
+  extractEventTextSchema,
 } from '@shared/schemas/eventSchema';
 import { attachmentDownloadQuerySchema } from '@shared/schemas/attachmentSchema';
 import { classIdQuerySchema } from '@shared/schemas/linkSchema';
@@ -45,6 +46,14 @@ eventRoutes.get(
   requireRole(['LIDER', 'ADMIN']),
   validateQuery(listAdminEventsQuerySchema),
   EventController.listAdmin
+);
+
+// POST /api/turmas/eventos/extrair-texto - Cadastro Relâmpago com IA Gemini (Líder ou Admin)
+eventRoutes.post(
+  '/extrair-texto',
+  requireRole(['LIDER', 'ADMIN']),
+  validateBody(extractEventTextSchema),
+  EventController.extractFromText
 );
 
 // GET /api/turmas/eventos/:id - Consulta dados completos de um evento individual
