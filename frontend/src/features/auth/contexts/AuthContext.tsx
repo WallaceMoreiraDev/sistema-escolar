@@ -10,7 +10,12 @@ import {
   isPersistableOfflineQueryKey,
   saveOfflineSnapshot,
 } from '@/utils/offlineCache';
+import { ApiError } from '@/utils/apiError';
 import { unsubscribeCurrentDevicePushSafely } from '@/features/notifications/api/notificationApi';
+
+interface SignOutOptions {
+  preservePushSubscription?: boolean;
+}
 
 interface AuthContextType {
   session: Session | null;
@@ -18,7 +23,7 @@ interface AuthContextType {
   isLoading: boolean;
   isError: boolean;
   error: unknown;
-  signOut: () => Promise<void>;
+  signOut: (options?: SignOutOptions) => Promise<void>;
   updateSubgrupo: (subgrupo: SubgrupoTurma) => Promise<UserProfileDTO>;
 }
 
@@ -40,8 +45,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [hydratedUserId, setHydratedUserId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const persistTimerRef = useRef<number | null>(null);
+  const refreshPromiseRef = useRef<Promise<Session | null> | null>(null);
 
   const userId = session?.user?.id ?? null;
+
+  /**
+   * Renova o JWT da sessão de forma deduplicada para evitar múltiplos refreshes simultâneos
+   * quando o PWA volta do background ou quando uma requisição recebe 401 por token vencido.
+   */
+  const refreshSessionSafely = useCallback(async (): Promise<Session | null> => {
+    if (refreshPromiseRef.current) {
+      return refreshPromiseRef.current;
+    }
+
+    refreshPromiseRef.current = (async () => {
+      try {
+        const { data, error: refreshError } = await supabase.auth.refreshSession();
+        if (refreshError || !data.session) {
+          return null;
+        }
+        setSession(data.session);
+        return data.session;
+      } catch {
+        return null;
+      } finally {
+        refreshPromiseRef.current = null;
+      }
+    })();
+
+    return refreshPromiseRef.current;
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -78,6 +111,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       subscription.unsubscribe();
     };
   }, []);
+
+  // Revalida o token proativamente quando o PWA volta para primeiro plano após ficar em background
+  useEffect(() => {
+    if (typeof document === 'undefined' || !session?.expires_at) {
+      return;
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (session.expires_at && session.expires_at * 1000 <= Date.now() + 90_000) {
+        void refreshSessionSafely();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [session?.expires_at, refreshSessionSafely]);
 
   // Hidratação segura do cache offline (IndexedDB) escopada por userId + sincronização contínua com debounce
   useEffect(() => {
@@ -126,33 +178,62 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     error,
   } = useQuery({
     queryKey: ['me', userId],
-    queryFn: () => authApi.getMe(session!.access_token),
+    queryFn: async () => {
+      let activeToken = session?.access_token ?? '';
+      const expiresAtMs = session?.expires_at ? session.expires_at * 1000 : null;
+
+      // Se o token em cache já expirou ou está prestes a expirar (< 60s), renova antes de chamar a API
+      if (!activeToken || (expiresAtMs !== null && expiresAtMs <= Date.now() + 60_000)) {
+        const refreshed = await refreshSessionSafely();
+        if (!refreshed?.access_token) {
+          throw new ApiError('UNAUTHORIZED', 401, undefined, 'Sessão expirada.');
+        }
+        activeToken = refreshed.access_token;
+      }
+
+      try {
+        return await authApi.getMe(activeToken);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          const refreshed = await refreshSessionSafely();
+          if (refreshed?.access_token && refreshed.access_token !== activeToken) {
+            return await authApi.getMe(refreshed.access_token);
+          }
+        }
+        throw err;
+      }
+    },
     enabled: !!session?.access_token && !isHydratingOffline,
     retry: false,
     staleTime: 1000 * 60 * 5,
   });
 
-  const signOut = useCallback(async () => {
-    const currentAccessToken = session?.access_token;
+  const signOut = useCallback(
+    async (options?: SignOutOptions) => {
+      const currentAccessToken = session?.access_token;
 
-    try {
-      // 1. Tenta desinscrever Web Push deste dispositivo (timeout curto para não travar offline)
-      await unsubscribeCurrentDevicePushSafely(currentAccessToken);
-    } catch {
-      // Ignora falhas de rede no unsubscribe
-    }
+      if (!options?.preservePushSubscription) {
+        try {
+          // 1. No logout explícito, tenta desinscrever Web Push deste dispositivo (timeout curto para não travar offline)
+          await unsubscribeCurrentDevicePushSafely(currentAccessToken);
+        } catch {
+          // Ignora falhas de rede no unsubscribe
+        }
+      }
 
-    try {
-      await supabase.auth.signOut();
-    } finally {
-      // 2. Limpa integralmente IndexedDB e Cache API de imagens (LGPD)
-      await clearOfflineCache();
-      // 3. Limpa sessão e cache em memória
-      setSession(null);
-      setHydratedUserId(null);
-      queryClient.clear();
-    }
-  }, [session?.access_token, queryClient]);
+      try {
+        await supabase.auth.signOut();
+      } finally {
+        // 2. Limpa integralmente IndexedDB e Cache API de imagens (LGPD)
+        await clearOfflineCache();
+        // 3. Limpa sessão e cache em memória
+        setSession(null);
+        setHydratedUserId(null);
+        queryClient.clear();
+      }
+    },
+    [session?.access_token, queryClient]
+  );
 
   const updateSubgrupo = useCallback(
     async (subgrupo: SubgrupoTurma): Promise<UserProfileDTO> => {
