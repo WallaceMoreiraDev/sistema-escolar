@@ -88,3 +88,30 @@ export interface WebPushPayloadDTO {
   tag: string;
   type: WebPushNotificationType;
 }
+
+export type InboxNotificationType =
+  | 'NOVA_ATIVIDADE'
+  | 'AVISO_GERAL'
+  | 'LEMBRETE_VESPERA'
+  | 'SISTEMA';
+
+/**
+ * Item do Inbox / Histórico de Notificações In-App (retenção de 30 dias).
+ */
+export interface InboxNotificationDTO {
+  id: string;
+  tipo: InboxNotificationType;
+  titulo: string;
+  mensagem: string;
+  urlDestino: string;
+  lidaEm: string | null;
+  createdAt: string;
+}
+
+/**
+ * Resposta da listagem paginada do Inbox de Notificações (GET /api/notificacoes).
+ */
+export interface InboxNotificationsResponseDTO {
+  items: InboxNotificationDTO[];
+  unreadCount: number;
+}
