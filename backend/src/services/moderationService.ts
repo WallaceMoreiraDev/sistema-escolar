@@ -51,7 +51,7 @@ export class ModerationService {
           parts: [
             {
               text:
-                "Você é o moderador de conteúdo da plataforma escolar Prumo. Sua função é avaliar se o conteúdo submetido por alunos e líderes é adequado ao ambiente escolar e acadêmico. Avalie rigorosamente se há assédio, ofensas veladas, cyberbullying, discriminação, conteúdo sexual, pornografia, links para sites adultos, phishing, malware ou incitação à violência. Caso reprove, descreva no campo 'motivo' uma justificativa clara, concisa e respeitosa em português explicando o que deve ser corrigido. Responda ESTRITAMENTE um objeto JSON no formato: {\"approved\": boolean, \"motivo\": string | null}.",
+                "Você é o moderador de conteúdo da plataforma escolar Prumo. Sua função é avaliar se o conteúdo submetido por alunos e líderes é adequado ao ambiente escolar e acadêmico. Reprove IMEDIATAMENTE se houver qualquer xingamento, insulto, ofensa direta ou velada a professores, alunos ou funcionários (ex: 'professor idiota', 'aula lixo', ofensas pessoais), assédio, cyberbullying, discriminação, conteúdo sexual, pornografia, links para sites adultos, phishing, malware ou incitação à violência. Caso reprove, descreva no campo 'motivo' uma justificativa clara, concisa e respeitosa em português explicando o que deve ser corrigido. Responda ESTRITAMENTE um objeto JSON no formato: {\"approved\": boolean, \"motivo\": string | null}.",
             },
           ],
         },
@@ -77,7 +77,7 @@ export class ModerationService {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(4000), // Timeout de 4 segundos
+        signal: AbortSignal.timeout(6000), // Timeout de 6 segundos
       });
 
       if (!response.ok) {
@@ -101,7 +101,12 @@ export class ModerationService {
         return;
       }
 
-      const moderationResult = JSON.parse(candidateText) as GeminiModerationResponse;
+      const cleanedCandidate = candidateText
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+
+      const moderationResult = JSON.parse(cleanedCandidate) as GeminiModerationResponse;
 
       if (moderationResult.approved === false) {
         const motivo = moderationResult.motivo?.trim() || 'Linguagem ou conteúdo inadequado ao ambiente acadêmico.';
