@@ -212,3 +212,40 @@ export const announcementPaginationQuerySchema = z.object({
 });
 
 export type AnnouncementPaginationQuery = z.infer<typeof announcementPaginationQuerySchema>;
+
+/**
+ * Query params para métricas de crescimento por período (GET /api/admin/estatisticas/crescimento).
+ * Regra de escalabilidade (GEMINI.md Seção 9): intervalo máximo de 366 dias.
+ */
+export const adminGrowthQuerySchema = z
+  .object({
+    startDate: z
+      .string({ required_error: 'startDate é obrigatório.' })
+      .refine((val) => !Number.isNaN(Date.parse(val)), {
+        message: 'startDate deve estar em formato ISO 8601 UTC válido.',
+      }),
+    endDate: z
+      .string({ required_error: 'endDate é obrigatório.' })
+      .refine((val) => !Number.isNaN(Date.parse(val)), {
+        message: 'endDate deve estar em formato ISO 8601 UTC válido.',
+      }),
+    turmaId: z.string().uuid('turmaId deve ser um UUID válido.').optional(),
+  })
+  .refine((data) => new Date(data.endDate).getTime() >= new Date(data.startDate).getTime(), {
+    message: 'endDate deve ser posterior ou igual a startDate.',
+    path: ['endDate'],
+  })
+  .refine(
+    (data) => {
+      const diffDays =
+        (new Date(data.endDate).getTime() - new Date(data.startDate).getTime()) /
+        (1000 * 60 * 60 * 24);
+      return diffDays <= 366;
+    },
+    {
+      message: 'O intervalo máximo permitido para consulta de crescimento é de 366 dias.',
+      path: ['endDate'],
+    }
+  );
+
+export type AdminGrowthQuery = z.infer<typeof adminGrowthQuerySchema>;
