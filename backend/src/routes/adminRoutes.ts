@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { AdminClassController } from '../controllers/adminClassController';
 import { AdminStatsController } from '../controllers/adminStatsController';
+import { AdminSystemController } from '../controllers/adminSystemController';
 import { PlatformAnnouncementController } from '../controllers/platformAnnouncementController';
 import { authMiddleware, Variables } from '../middlewares/authMiddleware';
 import { requireRole } from '../middlewares/roleMiddleware';
@@ -23,6 +24,7 @@ import {
   createPlatformAnnouncementSchema,
   updatePlatformAnnouncementSchema,
 } from '@shared/schemas/platformAnnouncementSchema';
+import { listSecurityIncidentsQuerySchema } from '@shared/schemas/systemHealthSchema';
 
 const adminRoutes = new Hono<{ Variables: Variables }>();
 
@@ -112,6 +114,19 @@ adminRoutes.delete(
   '/comunicados/:id',
   validateParam(announcementIdParamSchema),
   PlatformAnnouncementController.delete
+);
+
+// POST /api/admin/sistema/diagnostico - Diagnóstico em tempo real dos serviços críticos (apenas ADMIN)
+adminRoutes.post(
+  '/sistema/diagnostico',
+  AdminSystemController.runDiagnostics
+);
+
+// GET /api/admin/sistema/incidentes - Log paginado de bloqueios de moderação e anti-abuso (apenas ADMIN)
+adminRoutes.get(
+  '/sistema/incidentes',
+  validateQuery(listSecurityIncidentsQuerySchema),
+  AdminSystemController.listIncidents
 );
 
 export { adminRoutes };

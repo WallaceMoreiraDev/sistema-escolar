@@ -209,10 +209,6 @@ export class EventService {
       );
     }
 
-    // Moderação de Conteúdo em Duas Camadas (Filtro Local + Gemini)
-    const textToModerate = this.extractTextForModeration(payload);
-    await this.moderationService.validate(textToModerate);
-
     const isAdmin = userProfile.role === 'ADMIN';
     let turmaId: string | undefined;
 
@@ -221,6 +217,23 @@ export class EventService {
     } else if (userProfile.turmas) {
       const turma = Array.isArray(userProfile.turmas) ? userProfile.turmas[0] : userProfile.turmas;
       turmaId = turma.id;
+    }
+
+    // Moderação de Conteúdo em Duas Camadas (Filtro Local + Gemini) com auditoria em caso de bloqueio
+    const textToModerate = this.extractTextForModeration(payload);
+    try {
+      await this.moderationService.validate(textToModerate);
+    } catch (err) {
+      if (err instanceof AppError && err.code === 'CONTENT_POLICY_VIOLATION') {
+        await this.eventRepo.recordSecurityIncidentSafely({
+          tipo: 'MODERATION_BLOCKED',
+          userId,
+          turmaId: turmaId ?? null,
+          recurso: 'EVENTO',
+          motivo: err.message,
+        });
+      }
+      throw err;
     }
 
     if (!turmaId) {
@@ -236,6 +249,23 @@ export class EventService {
         400,
         'Você não está vinculado a nenhuma turma para cadastrar eventos.'
       );
+    }
+
+    // Trava anti-spam: máximo 20 eventos em 24h por turma (ADMIN isento)
+    if (!isAdmin) {
+      const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const recentCount = await this.eventRepo.countRecentEventsByClass(turmaId, sinceIso);
+      if (recentCount >= 20) {
+        const motivo = 'Limite diário de 20 atividades por turma atingido nas últimas 24 horas.';
+        await this.eventRepo.recordSecurityIncidentSafely({
+          tipo: 'EVENT_SPAM_BLOCKED',
+          userId,
+          turmaId,
+          recurso: 'EVENTO',
+          motivo,
+        });
+        throw new AppError('RATE_LIMIT_EXCEEDED', 429, motivo);
+      }
     }
 
     return this.eventRepo.create({
@@ -449,6 +479,28 @@ export class EventService {
         400,
         'Cota cumulativa de 5 MB por atividade excedida. Exclua anexos anteriores para liberar espaço.'
       );
+    }
+
+    // Trava anti-abuso de Storage: máximo 15 MB de anexos por turma em 24h (ADMIN isento)
+    if (!isAdmin) {
+      const DAILY_CLASS_STORAGE_LIMIT = 15 * 1024 * 1024;
+      const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const recentBytes = await this.eventRepo.sumRecentAttachmentBytesByClass(
+        event.turma_id,
+        sinceIso
+      );
+      if (recentBytes + validated.sizeBytes > DAILY_CLASS_STORAGE_LIMIT) {
+        const motivo =
+          'Limite diário de 15 MB de anexos por turma atingido nas últimas 24 horas.';
+        await this.eventRepo.recordSecurityIncidentSafely({
+          tipo: 'STORAGE_ABUSE_BLOCKED',
+          userId,
+          turmaId: event.turma_id,
+          recurso: 'ANEXO_EVENTO',
+          motivo,
+        });
+        throw new AppError('RATE_LIMIT_EXCEEDED', 429, motivo);
+      }
     }
 
     const storagePath = `${event.turma_id}/${eventId}/${crypto.randomUUID()}-${validated.storageFileName}`;

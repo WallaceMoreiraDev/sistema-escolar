@@ -9,3 +9,4 @@ export * from './funding.types';
 export * from './notification.types';
 export * from './adminStats.types';
 export * from './platformAnnouncement.types';
+export * from './systemHealth.types';

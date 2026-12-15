@@ -6,12 +6,14 @@ import {
   LayoutGrid,
   LayoutTemplate,
   Megaphone,
+  ShieldAlert,
 } from 'lucide-react';
 import { AdminStatsSection } from './components/AdminStatsSection';
 import { AnnouncementManagementSection } from './components/AnnouncementManagementSection';
 import { FundingSection } from './components/FundingSection';
 import { MuralManagementSection } from './components/MuralManagementSection';
 import { PendingRequestsSection } from './components/PendingRequestsSection';
+import { SystemHealthSection } from './components/SystemHealthSection';
 import { usePendingRequests } from './hooks/usePendingRequests';
 
 type AdminTabId =
@@ -19,7 +21,8 @@ type AdminTabId =
   | 'comunicados'
   | 'mural'
   | 'solicitacoes'
-  | 'financiamento';
+  | 'financiamento'
+  | 'sistema';
 
 const VALID_TABS: readonly AdminTabId[] = [
   'estatisticas',
@@ -27,6 +30,7 @@ const VALID_TABS: readonly AdminTabId[] = [
   'mural',
   'solicitacoes',
   'financiamento',
+  'sistema',
 ];
 
 function resolveAdminTab(rawTab: string | null): AdminTabId {
@@ -66,6 +70,7 @@ export function SystemAdminPage() {
       badgeCount: pendingCount,
     },
     { id: 'financiamento', label: 'Financiamento', icon: Coins },
+    { id: 'sistema', label: 'Saúde & Segurança', icon: ShieldAlert },
   ];
 
   return (
@@ -139,6 +144,7 @@ export function SystemAdminPage() {
         {activeTab === 'mural' && <MuralManagementSection />}
         {activeTab === 'solicitacoes' && <PendingRequestsSection />}
         {activeTab === 'financiamento' && <FundingSection />}
+        {activeTab === 'sistema' && <SystemHealthSection />}
       </div>
     </div>
   );

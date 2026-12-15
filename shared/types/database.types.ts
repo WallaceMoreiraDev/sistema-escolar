@@ -521,6 +521,42 @@ export type Database = {
           },
         ]
       }
+      logs_seguranca_sistema: {
+        Row: {
+          created_at: string
+          id: string
+          motivo: string
+          recurso: string
+          tipo: string
+          turma_id: string | null
+          turma_nome: string | null
+          user_id: string | null
+          usuario_nome: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          motivo?: string
+          recurso?: string
+          tipo: string
+          turma_id?: string | null
+          turma_nome?: string | null
+          user_id?: string | null
+          usuario_nome?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          motivo?: string
+          recurso?: string
+          tipo?: string
+          turma_id?: string | null
+          turma_nome?: string | null
+          user_id?: string | null
+          usuario_nome?: string
+        }
+        Relationships: []
+      }
       notificacoes_usuario: {
         Row: {
           created_at: string
@@ -815,6 +851,17 @@ export type Database = {
       }
       excluir_turma: { Args: { p_turma_id: string }; Returns: undefined }
       expurgar_notificacoes_antigas: { Args: never; Returns: number }
+      obter_resumo_storage_sistema: { Args: never; Returns: Json }
+      registrar_incidente_seguranca: {
+        Args: {
+          p_motivo?: string
+          p_recurso?: string
+          p_tipo: string
+          p_turma_id?: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       expulsar_membro_turma: {
         Args: { p_membro_id: string }
         Returns: undefined

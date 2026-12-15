@@ -23,7 +23,8 @@ export type ErrorCode =
   | "ATTACHMENT_NOT_FOUND"
   | "CONTENT_POLICY_VIOLATION"
   | "AI_SERVICE_UNAVAILABLE"
-  | "AI_EXTRACTION_FAILED";
+  | "AI_EXTRACTION_FAILED"
+  | "RATE_LIMIT_EXCEEDED";
 
 
 export class AppError extends Error {

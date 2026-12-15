@@ -35,6 +35,8 @@ export const errorMessages: Record<string, string> = {
   // Moderação e Convivência Escolar
   CONTENT_POLICY_VIOLATION:
     'O conteúdo inserido viola as políticas de convivência escolar. Por favor, revise o texto ou os links informados.',
+  RATE_LIMIT_EXCEEDED:
+    'Limite diário de segurança atingido para esta turma. Tente novamente mais tarde.',
 
   // Validação e Genéricos
   VALIDATION_ERROR: 'Por favor, revise os dados informados.',
