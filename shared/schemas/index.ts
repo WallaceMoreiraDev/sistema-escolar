@@ -9,3 +9,4 @@ export * from './attachmentSchema';
 export * from './notificationSchema';
 export * from './platformAnnouncementSchema';
 export * from './systemHealthSchema';
+export * from './gremioSchema';
