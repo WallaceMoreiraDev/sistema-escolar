@@ -1,5 +1,11 @@
+import { Award } from 'lucide-react';
+
 export const getSenderIcon = (sender: string) => {
   const normalized = sender.toLowerCase();
+
+  if (normalized.includes('grêmio') || normalized.includes('gremio')) {
+    return <Award className="w-5 h-5" />;
+  }
   
   if (normalized.includes('diretoria')) {
     // Ícone de prédio corporativo/escola (combina com Diretoria)

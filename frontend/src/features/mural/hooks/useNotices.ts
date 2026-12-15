@@ -7,13 +7,16 @@ import { ApiError } from '@/utils/apiError';
 /**
  * Hook para listagem paginada de avisos gerais do mural (5 itens por página).
  */
-export function useNotices(page: number = 1) {
+export function useNotices(
+  page: number = 1,
+  origem: 'todos' | 'escola' | 'gremio' = 'todos'
+) {
   const { session } = useAuth();
   const token = session?.access_token;
 
   return useQuery({
-    queryKey: ['notices', page],
-    queryFn: () => noticeApi.getNotices(token!, page),
+    queryKey: ['notices', page, origem],
+    queryFn: () => noticeApi.getNotices(token!, page, origem),
     enabled: !!token,
     placeholderData: keepPreviousData,
     staleTime: 1000 * 60 * 2, // 2 minutos de cache

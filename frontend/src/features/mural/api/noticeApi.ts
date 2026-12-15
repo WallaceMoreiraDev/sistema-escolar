@@ -15,8 +15,16 @@ export const noticeApi = {
   /**
    * Obtém a lista paginada de avisos gerais do mural (5 itens por página).
    */
-  async getNotices(token: string, page = 1): Promise<ApiResponse<NoticeDTO[]>> {
-    const res = await fetch(`${API_URL}/api/avisos?page=${page}`, {
+  async getNotices(
+    token: string,
+    page = 1,
+    origem: 'todos' | 'escola' | 'gremio' = 'todos'
+  ): Promise<ApiResponse<NoticeDTO[]>> {
+    const params = new URLSearchParams({ page: String(page) });
+    if (origem && origem !== 'todos') {
+      params.set('origem', origem);
+    }
+    const res = await fetch(`${API_URL}/api/avisos?${params.toString()}`, {
       headers: {
         Authorization: `Bearer ${token}`,
       },

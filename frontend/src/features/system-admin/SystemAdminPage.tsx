@@ -1,5 +1,6 @@
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  Award,
   BarChart3,
   Coins,
   Inbox,
@@ -11,6 +12,7 @@ import {
 import { AdminStatsSection } from './components/AdminStatsSection';
 import { AnnouncementManagementSection } from './components/AnnouncementManagementSection';
 import { FundingSection } from './components/FundingSection';
+import { GremioAdminSection } from './components/GremioAdminSection';
 import { MuralManagementSection } from './components/MuralManagementSection';
 import { PendingRequestsSection } from './components/PendingRequestsSection';
 import { SystemHealthSection } from './components/SystemHealthSection';
@@ -20,6 +22,7 @@ type AdminTabId =
   | 'estatisticas'
   | 'comunicados'
   | 'mural'
+  | 'gremio'
   | 'solicitacoes'
   | 'financiamento'
   | 'sistema';
@@ -28,6 +31,7 @@ const VALID_TABS: readonly AdminTabId[] = [
   'estatisticas',
   'comunicados',
   'mural',
+  'gremio',
   'solicitacoes',
   'financiamento',
   'sistema',
@@ -63,6 +67,7 @@ export function SystemAdminPage() {
     { id: 'estatisticas', label: 'Estatísticas', icon: BarChart3 },
     { id: 'comunicados', label: 'Banners & Modais', icon: LayoutTemplate },
     { id: 'mural', label: 'Mural Geral', icon: Megaphone },
+    { id: 'gremio', label: 'Grêmio', icon: Award },
     {
       id: 'solicitacoes',
       label: 'Solicitações',
@@ -142,6 +147,7 @@ export function SystemAdminPage() {
         {activeTab === 'estatisticas' && <AdminStatsSection />}
         {activeTab === 'comunicados' && <AnnouncementManagementSection />}
         {activeTab === 'mural' && <MuralManagementSection />}
+        {activeTab === 'gremio' && <GremioAdminSection />}
         {activeTab === 'solicitacoes' && <PendingRequestsSection />}
         {activeTab === 'financiamento' && <FundingSection />}
         {activeTab === 'sistema' && <SystemHealthSection />}
