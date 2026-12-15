@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { AdminClassController } from '../controllers/adminClassController';
 import { AdminStatsController } from '../controllers/adminStatsController';
 import { AdminSystemController } from '../controllers/adminSystemController';
+import { GremioController } from '../controllers/gremioController';
 import { PlatformAnnouncementController } from '../controllers/platformAnnouncementController';
 import { authMiddleware, Variables } from '../middlewares/authMiddleware';
 import { requireRole } from '../middlewares/roleMiddleware';
@@ -26,6 +27,7 @@ import {
   updatePlatformAnnouncementSchema,
 } from '@shared/schemas/platformAnnouncementSchema';
 import { listSecurityIncidentsQuerySchema } from '@shared/schemas/systemHealthSchema';
+import { updateGremioAdminSchema } from '@shared/schemas/gremioSchema';
 
 const adminRoutes = new Hono<{ Variables: Variables }>();
 
@@ -135,6 +137,13 @@ adminRoutes.get(
   '/sistema/incidentes',
   validateQuery(listSecurityIncidentsQuerySchema),
   AdminSystemController.listIncidents
+);
+
+// PATCH /api/admin/gremio - Ativa/desativa o espaço do Grêmio e define o líder principal (apenas ADMIN)
+adminRoutes.patch(
+  '/gremio',
+  validateBody(updateGremioAdminSchema),
+  GremioController.updateAdminConfig
 );
 
 export { adminRoutes };

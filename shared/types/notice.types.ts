@@ -28,6 +28,7 @@ export interface NoticeDTO {
   remetente: AvisoRemetente;
   badgeDestaque: AvisoBadge;
   dataPostagem: string; // ISO 8601 UTC
+  gremioId?: string | null;
   links: Array<{ titulo: string; url: string }>;
   imagemUrl?: string | null;
   anexos: NoticeAttachmentDTO[];
@@ -41,6 +42,7 @@ export interface CreateNoticePayload {
   mensagem: string;
   remetente: AvisoRemetente;
   badgeDestaque: AvisoBadge;
+  gremioId?: string | null;
   links?: Array<{ titulo: string; url: string }>;
 }
 

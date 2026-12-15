@@ -24,7 +24,8 @@ export type ErrorCode =
   | "CONTENT_POLICY_VIOLATION"
   | "AI_SERVICE_UNAVAILABLE"
   | "AI_EXTRACTION_FAILED"
-  | "RATE_LIMIT_EXCEEDED";
+  | "RATE_LIMIT_EXCEEDED"
+  | "CONFLICT";
 
 
 export class AppError extends Error {

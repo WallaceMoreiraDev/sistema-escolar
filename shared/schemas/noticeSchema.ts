@@ -6,7 +6,12 @@ import { safeHttpUrlSchema } from './linkSchema';
 // ============================================================================
 
 export const avisoRemetenteEnum = z.enum(
-  ['Diretoria ETEC', 'Coordenação', 'Administração da Plataforma'],
+  [
+    'Diretoria ETEC',
+    'Coordenação',
+    'Administração da Plataforma',
+    'Grêmio Estudantil',
+  ],
   {
     errorMap: () => ({ message: 'Selecione um remetente válido.' }),
   }
@@ -60,8 +65,11 @@ export const noticeAttachmentParamSchema = z.object({
   anexoId: z.string().uuid('ID do anexo inválido.'),
 });
 
+export const noticeOriginFilterEnum = z.enum(['todos', 'escola', 'gremio']);
+
 export const noticePaginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
+  origem: noticeOriginFilterEnum.optional(),
 });
 
 export type CreateNoticeInput = z.infer<typeof createNoticeSchema>;

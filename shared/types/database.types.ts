@@ -43,6 +43,7 @@ export type Database = {
         Row: {
           badge_destaque: Database["public"]["Enums"]["aviso_badge"]
           data_postagem: string | null
+          gremio_id: string | null
           id: string
           imagem_storage_path: string | null
           imagem_url: string | null
@@ -55,6 +56,7 @@ export type Database = {
         Insert: {
           badge_destaque: Database["public"]["Enums"]["aviso_badge"]
           data_postagem?: string | null
+          gremio_id?: string | null
           id?: string
           imagem_storage_path?: string | null
           imagem_url?: string | null
@@ -66,6 +68,7 @@ export type Database = {
         Update: {
           badge_destaque?: Database["public"]["Enums"]["aviso_badge"]
           data_postagem?: string | null
+          gremio_id?: string | null
           id?: string
           imagem_storage_path?: string | null
           imagem_url?: string | null
@@ -74,7 +77,15 @@ export type Database = {
           remetente?: Database["public"]["Enums"]["aviso_remetente"]
           titulo?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "avisos_gerais_gremio_id_fkey"
+            columns: ["gremio_id"]
+            isOneToOne: false
+            referencedRelation: "gremios"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       avisos_gerais_anexos: {
         Row: {
@@ -246,7 +257,15 @@ export type Database = {
           meta_arrecadada_mes?: number
           updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "avisos_gerais_gremio_id_fkey"
+            columns: ["gremio_id"]
+            isOneToOne: false
+            referencedRelation: "gremios"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       eventos: {
         Row: {
@@ -305,6 +324,179 @@ export type Database = {
             columns: ["turma_id"]
             isOneToOne: false
             referencedRelation: "turmas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gremio_cargos: {
+        Row: {
+          created_at: string
+          gremio_id: string
+          id: string
+          nome: string
+          ordem: number
+          pode_criar_enquetes: boolean
+          pode_editar_perfil: boolean
+          pode_gerenciar_membros: boolean
+          pode_publicar_avisos: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          gremio_id: string
+          id?: string
+          nome: string
+          ordem?: number
+          pode_criar_enquetes?: boolean
+          pode_editar_perfil?: boolean
+          pode_gerenciar_membros?: boolean
+          pode_publicar_avisos?: boolean
+        }
+        Update: {
+          created_at?: string
+          gremio_id?: string
+          id?: string
+          nome?: string
+          ordem?: number
+          pode_criar_enquetes?: boolean
+          pode_editar_perfil?: boolean
+          pode_gerenciar_membros?: boolean
+          pode_publicar_avisos?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gremio_cargos_gremio_id_fkey"
+            columns: ["gremio_id"]
+            isOneToOne: false
+            referencedRelation: "gremios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gremio_membros: {
+        Row: {
+          cargo_id: string
+          created_at: string
+          gremio_id: string
+          id: string
+          usuario_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cargo_id: string
+          created_at?: string
+          gremio_id: string
+          id?: string
+          usuario_id: string
+        }
+        Update: {
+          cargo_id?: string
+          created_at?: string
+          gremio_id?: string
+          id?: string
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gremio_membros_cargo_id_fkey"
+            columns: ["cargo_id"]
+            isOneToOne: false
+            referencedRelation: "gremio_cargos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gremio_membros_gremio_id_fkey"
+            columns: ["gremio_id"]
+            isOneToOne: false
+            referencedRelation: "gremios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gremio_membros_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gremios: {
+        Row: {
+          ativo: boolean
+          bio: string | null
+          capa_storage_path: string | null
+          capa_url: string | null
+          created_at: string
+          id: string
+          lider_principal_id: string | null
+          links: NonNullable<Json>
+          logo_storage_path: string | null
+          logo_url: string | null
+          mostrar_diretoria: boolean
+          mostrar_ouvidoria: boolean
+          mostrar_pilares: boolean
+          nome: string
+          nome_chapa: string | null
+          ouvidoria_descricao: string | null
+          ouvidoria_titulo: string | null
+          ouvidoria_url: string | null
+          pilares: NonNullable<Json>
+          tema_cor: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          bio?: string | null
+          capa_storage_path?: string | null
+          capa_url?: string | null
+          created_at?: string
+          id?: string
+          lider_principal_id?: string | null
+          links?: NonNullable<Json>
+          logo_storage_path?: string | null
+          logo_url?: string | null
+          mostrar_diretoria?: boolean
+          mostrar_ouvidoria?: boolean
+          mostrar_pilares?: boolean
+          nome?: string
+          nome_chapa?: string | null
+          ouvidoria_descricao?: string | null
+          ouvidoria_titulo?: string | null
+          ouvidoria_url?: string | null
+          pilares?: NonNullable<Json>
+          tema_cor?: string
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          bio?: string | null
+          capa_storage_path?: string | null
+          capa_url?: string | null
+          created_at?: string
+          id?: string
+          lider_principal_id?: string | null
+          links?: NonNullable<Json>
+          logo_storage_path?: string | null
+          logo_url?: string | null
+          mostrar_diretoria?: boolean
+          mostrar_ouvidoria?: boolean
+          mostrar_pilares?: boolean
+          nome?: string
+          nome_chapa?: string | null
+          ouvidoria_descricao?: string | null
+          ouvidoria_titulo?: string | null
+          ouvidoria_url?: string | null
+          pilares?: NonNullable<Json>
+          tema_cor?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gremios_lider_principal_id_fkey"
+            columns: ["lider_principal_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
             referencedColumns: ["id"]
           },
         ]
@@ -555,7 +747,15 @@ export type Database = {
           user_id?: string | null
           usuario_nome?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "avisos_gerais_gremio_id_fkey"
+            columns: ["gremio_id"]
+            isOneToOne: false
+            referencedRelation: "gremios"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       notificacoes_usuario: {
         Row: {
@@ -669,7 +869,15 @@ export type Database = {
           id?: string
           storage_path?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "avisos_gerais_gremio_id_fkey"
+            columns: ["gremio_id"]
+            isOneToOne: false
+            referencedRelation: "gremios"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       turmas: {
         Row: {
@@ -703,7 +911,15 @@ export type Database = {
           nome_oficial?: string
           turno?: Database["public"]["Enums"]["turno_type"]
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "avisos_gerais_gremio_id_fkey"
+            columns: ["gremio_id"]
+            isOneToOne: false
+            referencedRelation: "gremios"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       usuario_tarefas_concluidas: {
         Row: {
@@ -849,6 +1065,14 @@ export type Database = {
         Args: { p_codigo_convite: string }
         Returns: Json
       }
+      buscar_usuarios_para_gremio: {
+        Args: { p_termo: string }
+        Returns: {
+          id: string
+          nome: string
+          turma_nome: string | null
+        }[]
+      }
       excluir_turma: { Args: { p_turma_id: string }; Returns: undefined }
       expurgar_notificacoes_antigas: { Args: never; Returns: number }
       obter_crescimento_admin: {
@@ -911,6 +1135,10 @@ export type Database = {
         }
         Returns: string
       }
+      usuario_tem_permissao_gremio: {
+        Args: { p_gremio_id: string; p_permissao: string }
+        Returns: boolean
+      }
     }
     Enums: {
       ano_type: "1º" | "2º" | "3º"
@@ -919,6 +1147,7 @@ export type Database = {
         | "Diretoria ETEC"
         | "Coordenação"
         | "Administração da Plataforma"
+        | "Grêmio Estudantil"
       evento_categoria: "Prova" | "Trabalho" | "Tarefa" | "Aviso"
       pedido_status: "pendente" | "aprovado" | "rejeitado"
       turno_type: "Manhã" | "Tarde" | "Noite" | "Integral"
@@ -1059,6 +1288,7 @@ export const Constants = {
         "Diretoria ETEC",
         "Coordenação",
         "Administração da Plataforma",
+        "Grêmio Estudantil",
       ],
       evento_categoria: ["Prova", "Trabalho", "Tarefa", "Aviso"],
       pedido_status: ["pendente", "aprovado", "rejeitado"],

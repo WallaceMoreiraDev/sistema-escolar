@@ -68,6 +68,7 @@ export class NoticeDTOConverter {
       remetente: raw.remetente as AvisoRemetente,
       badgeDestaque: raw.badge_destaque as AvisoBadge,
       dataPostagem: raw.data_postagem || new Date().toISOString(),
+      gremioId: raw.gremio_id ?? null,
       links,
       imagemUrl: raw.imagem_url || null,
       anexos: NoticeAttachmentDTOConverter.toDTOList(sortedAttachments),
