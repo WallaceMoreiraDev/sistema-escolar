@@ -51,3 +51,23 @@ export interface AdminStatsDTO {
   resumo: AdminStatsResumoDTO;
   porTurma: AdminStatsTurmaDTO[];
 }
+
+export interface AdminGrowthPointDTO {
+  data: string; // YYYY-MM-DD (America/Sao_Paulo)
+  novosUsuarios: number;
+  novosEventos: number;
+  tarefasConcluidas: number;
+}
+
+export interface AdminGrowthDTO {
+  startDate: string;
+  endDate: string;
+  totais: {
+    novosUsuarios: number;
+    novosEventos: number;
+    tarefasConcluidas: number;
+    novosAvisosMural: number;
+    bloqueiosSeguranca: number;
+  };
+  serieDiaria: AdminGrowthPointDTO[];
+}

@@ -18,6 +18,7 @@ import {
   classIdParamSchema,
 } from '@shared/schemas/classSchema';
 import {
+  adminGrowthQuerySchema,
   adminStatsQuerySchema,
   announcementIdParamSchema,
   announcementPaginationQuerySchema,
@@ -85,6 +86,13 @@ adminRoutes.get(
   '/estatisticas',
   validateQuery(adminStatsQuerySchema),
   AdminStatsController.getStats
+);
+
+// GET /api/admin/estatisticas/crescimento - Crescimento e série diária por período (apenas ADMIN)
+adminRoutes.get(
+  '/estatisticas/crescimento',
+  validateQuery(adminGrowthQuerySchema),
+  AdminStatsController.getGrowth
 );
 
 // GET /api/admin/comunicados - Listagem paginada do CMS dinâmico (apenas ADMIN)

@@ -851,6 +851,14 @@ export type Database = {
       }
       excluir_turma: { Args: { p_turma_id: string }; Returns: undefined }
       expurgar_notificacoes_antigas: { Args: never; Returns: number }
+      obter_crescimento_admin: {
+        Args: {
+          p_end_date: string
+          p_start_date: string
+          p_turma_id?: string
+        }
+        Returns: Json
+      }
       obter_resumo_storage_sistema: { Args: never; Returns: Json }
       registrar_incidente_seguranca: {
         Args: {
