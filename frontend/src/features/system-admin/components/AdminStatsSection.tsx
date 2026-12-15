@@ -243,50 +243,27 @@ export function AdminStatsSection() {
           </div>
         </div>
 
-        {/* Barra de Filtros dedicada */}
-        <div className="glass-panel p-3 rounded-2xl grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor="stats-scope-select"
-              className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1"
-            >
-              Escopo da análise
-            </label>
-            <select
-              id="stats-scope-select"
-              value={selectedTurmaId}
-              onChange={(e) => setSelectedTurmaId(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-primary shadow-xs"
-            >
-              <option value="">Todas as Turmas (Global)</option>
-              {activeClasses.map((turma) => (
-                <option key={turma.id} value={turma.id}>
-                  {turma.nomeOficial} ({turma.turno})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor="stats-period-select"
-              className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1"
-            >
-              Período de crescimento
-            </label>
-            <select
-              id="stats-period-select"
-              value={periodDays}
-              onChange={(e) => setPeriodDays(Number(e.target.value) as GrowthPeriodDays)}
-              className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-primary shadow-xs"
-            >
-              {PERIOD_OPTIONS.map((opt) => (
-                <option key={opt.days} value={opt.days}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
+        {/* Barra de Escopo (aplica a toda a tela de Estatísticas) */}
+        <div className="glass-panel p-3 rounded-2xl flex flex-col sm:flex-row sm:items-center gap-3">
+          <label
+            htmlFor="stats-scope-select"
+            className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1 shrink-0"
+          >
+            Escopo da análise:
+          </label>
+          <select
+            id="stats-scope-select"
+            value={selectedTurmaId}
+            onChange={(e) => setSelectedTurmaId(e.target.value)}
+            className="flex-1 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-primary shadow-xs"
+          >
+            <option value="">Todas as Turmas (Global)</option>
+            {activeClasses.map((turma) => (
+              <option key={turma.id} value={turma.id}>
+                {turma.nomeOficial} ({turma.turno})
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -634,7 +611,7 @@ export function AdminStatsSection() {
 
           {/* Bloco de Crescimento no Período */}
           <div className="glass-card p-6 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                   <TrendingUp className="w-4 h-4" />
@@ -644,10 +621,23 @@ export function AdminStatsSection() {
                     Crescimento e Movimentação ({selectedPeriodLabel})
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Evolução de cadastros, atividades criadas, conclusões e bloqueios no intervalo.
+                    Evolução de cadastros, atividades criadas, conclusões e bloqueios no período selecionado.
                   </p>
                 </div>
               </div>
+
+              <select
+                aria-label="Filtrar crescimento por período"
+                value={periodDays}
+                onChange={(e) => setPeriodDays(Number(e.target.value) as GrowthPeriodDays)}
+                className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-primary shadow-xs shrink-0"
+              >
+                {PERIOD_OPTIONS.map((opt) => (
+                  <option key={opt.days} value={opt.days}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {isLoadingGrowth ? (
