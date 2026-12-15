@@ -44,11 +44,14 @@ export class NoticeService {
   /**
    * Lista avisos gerais com limite de 5 itens por página.
    */
-  async listNotices(page: number): Promise<PaginatedNoticesResponse> {
+  async listNotices(
+    page: number,
+    origem: 'todos' | 'escola' | 'gremio' = 'todos'
+  ): Promise<PaginatedNoticesResponse> {
     const limit = NoticeService.PAGE_LIMIT;
     const safePage = page > 0 ? page : 1;
 
-    const { notices, total } = await this.repo.listPaginated(safePage, limit);
+    const { notices, total } = await this.repo.listPaginated(safePage, limit, origem);
     const totalPages = total > 0 ? Math.ceil(total / limit) : 1;
 
     return {

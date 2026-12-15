@@ -35,7 +35,10 @@ export class NoticeController {
     const repo = new NoticeRepository(supabase);
     const service = new NoticeService(repo);
 
-    const { notices, pagination } = await service.listNotices(query.page);
+    const { notices, pagination } = await service.listNotices(
+      query.page,
+      query.origem || 'todos'
+    );
     const dtos = NoticeDTOConverter.toDTOList(notices);
 
     const response: ApiResponse<NoticeDTO[]> = {

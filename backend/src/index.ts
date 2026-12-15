@@ -16,6 +16,7 @@ import { adminRoutes } from "./routes/adminRoutes";
 import { fundingRoutes } from "./routes/fundingRoutes";
 import { notificationRoutes } from "./routes/notificationRoutes";
 import { announcementRoutes } from "./routes/announcementRoutes";
+import { gremioRoutes } from "./routes/gremioRoutes";
 import { EventRepository } from "./repositories/eventRepository";
 import { UserRepository } from "./repositories/userRepository";
 import { EventService } from "./services/eventService";
@@ -94,6 +95,7 @@ app.route("/api/admin", adminRoutes);
 app.route("/api/financiamento", fundingRoutes);
 app.route("/api/notificacoes", notificationRoutes);
 app.route("/api/comunicados-ativos", announcementRoutes);
+app.route("/api/gremio", gremioRoutes);
 
 /**
  * Executa a rotina agendada diária de manutenção e auto-expurgo multi-bucket de anexos (06:00 UTC / 03:00 BRT).

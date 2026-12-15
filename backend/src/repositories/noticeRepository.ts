@@ -20,6 +20,7 @@ export class NoticeRepository {
     remetente,
     badge_destaque,
     data_postagem,
+    gremio_id,
     links,
     imagem_url,
     imagem_storage_path,
@@ -117,13 +118,25 @@ export class NoticeRepository {
    * Lista avisos gerais com paginação real no banco (GEMINI.md Seção 9.3),
    * incluindo os anexos associados ordenados por `created_at ASC`.
    */
-  async listPaginated(page: number, limit: number): Promise<PaginatedNoticesResult> {
+  async listPaginated(
+    page: number,
+    limit: number,
+    origem: 'todos' | 'escola' | 'gremio' = 'todos'
+  ): Promise<PaginatedNoticesResult> {
     const from = (page - 1) * limit;
     const to = from + limit - 1;
 
-    const { data, count, error } = await this.supabase
+    let query = this.supabase
       .from('avisos_gerais')
-      .select(NoticeRepository.NOTICE_SELECT_FIELDS, { count: 'exact' })
+      .select(NoticeRepository.NOTICE_SELECT_FIELDS, { count: 'exact' });
+
+    if (origem === 'escola') {
+      query = query.is('gremio_id', null);
+    } else if (origem === 'gremio') {
+      query = query.not('gremio_id', 'is', null);
+    }
+
+    const { data, count, error } = await query
       .order('data_postagem', { ascending: false })
       .order('created_at', { referencedTable: 'avisos_gerais_anexos', ascending: true })
       .range(from, to);
