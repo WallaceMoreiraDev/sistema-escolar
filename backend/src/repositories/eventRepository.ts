@@ -2,6 +2,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { Database, Json } from '@shared/types/database.types';
 import { EventLinkDTO, GrupoDestinatario } from '@shared/types/event.types';
 import { RawEventWithAttachments, RawEventAttachment } from '../dtos/eventDto';
+import { SecurityIncidentType } from '@shared/types';
 
 export interface ExpurgatedAttachmentItem {
   bucket_name: string;
@@ -466,5 +467,62 @@ export class EventRepository {
     }
 
     return data.signedUrl;
+  }
+
+  /**
+   * Conta quantos eventos foram criados na turma nas últimas 24 horas (trava anti-spam).
+   */
+  async countRecentEventsByClass(turmaId: string, sinceIso: string): Promise<number> {
+    const { count, error } = await this.supabase
+      .from('eventos')
+      .select('id', { count: 'exact', head: true })
+      .eq('turma_id', turmaId)
+      .gte('created_at', sinceIso);
+
+    if (error) {
+      throw error;
+    }
+
+    return count ?? 0;
+  }
+
+  /**
+   * Soma os bytes enviados em anexos pela turma nas últimas 24 horas (trava anti-abuso de Storage).
+   */
+  async sumRecentAttachmentBytesByClass(turmaId: string, sinceIso: string): Promise<number> {
+    const { data, error } = await this.supabase
+      .from('eventos_anexos')
+      .select('tamanho_bytes')
+      .eq('turma_id', turmaId)
+      .gte('created_at', sinceIso);
+
+    if (error) {
+      throw error;
+    }
+
+    return (data || []).reduce((acc, row) => acc + (row.tamanho_bytes || 0), 0);
+  }
+
+  /**
+   * Registra incidente de segurança via RPC `registrar_incidente_seguranca` de forma fail-safe.
+   */
+  async recordSecurityIncidentSafely(params: {
+    tipo: SecurityIncidentType;
+    userId: string;
+    turmaId?: string | null;
+    recurso: string;
+    motivo: string;
+  }): Promise<void> {
+    try {
+      await this.supabase.rpc('registrar_incidente_seguranca', {
+        p_tipo: params.tipo,
+        p_user_id: params.userId,
+        p_turma_id: params.turmaId ?? undefined,
+        p_recurso: params.recurso,
+        p_motivo: params.motivo,
+      });
+    } catch {
+      // Falha silenciosa intencional para não mascarar o erro principal
+    }
   }
 }
