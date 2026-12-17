@@ -219,6 +219,38 @@ export class NotificationRepository {
   }
 
   /**
+   * Consulta todas as subscriptions ativas da turma para avisos de ciclo ('SISTEMA'),
+   * ignorando preferências de novas atividades e respeitando apenas vínculo + onboarding (`service_role` only).
+   */
+  async findClassCycleSubscriptions(
+    turmaId: string,
+    autorId?: string | null
+  ): Promise<DispatchSubscriptionTarget[]> {
+    let query = this.supabase
+      .from('push_subscriptions')
+      .select('id, user_id, endpoint, p256dh, auth, usuarios!inner(turma_id, onboarding_concluido)')
+      .eq('usuarios.turma_id', turmaId)
+      .eq('usuarios.onboarding_concluido', true);
+
+    if (autorId) {
+      query = query.neq('user_id', autorId);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      throw error;
+    }
+
+    return (data || []).map((row) => ({
+      subscription_id: row.id,
+      user_id: row.user_id,
+      endpoint: row.endpoint,
+      p256dh: row.p256dh,
+      auth: row.auth,
+    }));
+  }
+
+  /**
    * Consulta subscriptions elegíveis para avisos gerais via RPC `buscar_subscriptions_aviso_geral` (`service_role` only).
    */
   async findGeneralNoticeSubscriptions(

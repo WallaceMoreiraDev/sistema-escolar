@@ -8,6 +8,7 @@ import {
   ClassCycleReportStatus,
   ExecuteClassCyclePayload,
   ExecuteClassCycleResponse,
+  MyClassCycleReportsDTO,
   RestoreArchivedEventsPayload,
   RestoreArchivedEventsResponse,
   StatusCicloTurma,
@@ -98,6 +99,8 @@ export class ClassCycleRepository {
     const { data, error } = await this.supabase.rpc('executar_virada_ciclo_turma', {
       p_turma_id: turmaId,
       p_nome_oficial: payload.nomeOficial,
+      p_ano: payload.ano ?? undefined,
+      p_curso: payload.curso ?? undefined,
       p_ciclo_letivo: payload.cicloLetivo,
       p_turno: payload.turno,
       p_local_sala: payload.localSala ?? undefined,
@@ -200,28 +203,61 @@ export class ClassCycleRepository {
     return { logs, total: count ?? 0 };
   }
 
-  async findMyPendingReport(turmaId: string, userId: string): Promise<ClassCycleReportDTO | null> {
-    const { data, error } = await this.supabase
-      .from('turma_reportes_ciclo')
-      .select('id, turma_id, autor_id, motivo, detalhes, status, resolvido_por, resolvido_em, created_at')
-      .eq('turma_id', turmaId)
-      .eq('autor_id', userId)
-      .eq('status', 'pendente')
-      .maybeSingle();
+  private mapReportRow(row: {
+    id: string;
+    turma_id: string;
+    autor_id: string;
+    motivo: string;
+    detalhes: string | null;
+    status: string;
+    resposta_admin: string | null;
+    resolvido_por: string | null;
+    resolvido_em: string | null;
+    created_at: string;
+  }): ClassCycleReportDTO {
+    return {
+      id: row.id,
+      turmaId: row.turma_id,
+      autorId: row.autor_id,
+      motivo: row.motivo,
+      detalhes: row.detalhes,
+      status: row.status as ClassCycleReportStatus,
+      respostaAdmin: row.resposta_admin,
+      resolvidoPor: row.resolvido_por,
+      resolvidoEm: row.resolvido_em,
+      createdAt: row.created_at,
+    };
+  }
 
-    if (error) throw error;
-    if (!data) return null;
+  async findMyReports(turmaId: string, userId: string): Promise<MyClassCycleReportsDTO> {
+    const selectFields =
+      'id, turma_id, autor_id, motivo, detalhes, status, resposta_admin, resolvido_por, resolvido_em, created_at';
+
+    const [pendingRes, resolvedRes] = await Promise.all([
+      this.supabase
+        .from('turma_reportes_ciclo')
+        .select(selectFields)
+        .eq('turma_id', turmaId)
+        .eq('autor_id', userId)
+        .eq('status', 'pendente')
+        .maybeSingle(),
+      this.supabase
+        .from('turma_reportes_ciclo')
+        .select(selectFields)
+        .eq('turma_id', turmaId)
+        .eq('autor_id', userId)
+        .eq('status', 'resolvido')
+        .order('resolvido_em', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    if (pendingRes.error) throw pendingRes.error;
+    if (resolvedRes.error) throw resolvedRes.error;
 
     return {
-      id: data.id,
-      turmaId: data.turma_id,
-      autorId: data.autor_id,
-      motivo: data.motivo,
-      detalhes: data.detalhes,
-      status: data.status as ClassCycleReportStatus,
-      resolvidoPor: data.resolvido_por,
-      resolvidoEm: data.resolvido_em,
-      createdAt: data.created_at,
+      pendente: pendingRes.data ? this.mapReportRow(pendingRes.data) : null,
+      ultimoResolvido: resolvedRes.data ? this.mapReportRow(resolvedRes.data) : null,
     };
   }
 
@@ -239,22 +275,14 @@ export class ClassCycleRepository {
         motivo,
         detalhes: detalhes ?? null,
       })
-      .select('id, turma_id, autor_id, motivo, detalhes, status, resolvido_por, resolvido_em, created_at')
+      .select(
+        'id, turma_id, autor_id, motivo, detalhes, status, resposta_admin, resolvido_por, resolvido_em, created_at'
+      )
       .single();
 
     if (error) throw error;
 
-    return {
-      id: data.id,
-      turmaId: data.turma_id,
-      autorId: data.autor_id,
-      motivo: data.motivo,
-      detalhes: data.detalhes,
-      status: data.status as ClassCycleReportStatus,
-      resolvidoPor: data.resolvido_por,
-      resolvidoEm: data.resolvido_em,
-      createdAt: data.created_at,
-    };
+    return this.mapReportRow(data);
   }
 
   async listAdminReports(
@@ -275,6 +303,7 @@ export class ClassCycleRepository {
         motivo,
         detalhes,
         status,
+        resposta_admin,
         resolvido_por,
         resolvido_em,
         created_at,
@@ -311,6 +340,7 @@ export class ClassCycleRepository {
         motivo: row.motivo,
         detalhes: row.detalhes,
         status: row.status as ClassCycleReportStatus,
+        respostaAdmin: row.resposta_admin,
         resolvidoPor: row.resolvido_por,
         resolvidoEm: row.resolvido_em,
         createdAt: row.created_at,
@@ -324,34 +354,28 @@ export class ClassCycleRepository {
     };
   }
 
-  async resolveReport(reportId: string, adminId: string): Promise<ClassCycleReportDTO> {
+  async resolveReport(
+    reportId: string,
+    respostaAdmin?: string | null
+  ): Promise<ClassCycleReportDTO> {
+    const { error: rpcError } = await this.supabase.rpc('resolver_reporte_ciclo', {
+      p_reporte_id: reportId,
+      p_resposta_admin: respostaAdmin ?? undefined,
+    });
+
+    if (rpcError) throw rpcError;
+
     const { data, error } = await this.supabase
       .from('turma_reportes_ciclo')
-      .update({
-        status: 'resolvido',
-        resolvido_por: adminId,
-        resolvido_em: new Date().toISOString(),
-      })
+      .select(
+        'id, turma_id, autor_id, motivo, detalhes, status, resposta_admin, resolvido_por, resolvido_em, created_at'
+      )
       .eq('id', reportId)
-      .select('id, turma_id, autor_id, motivo, detalhes, status, resolvido_por, resolvido_em, created_at')
-      .maybeSingle();
+      .single();
 
     if (error) throw error;
-    if (!data) {
-      throw Object.assign(new Error('REPORT_NOT_FOUND'), { code: 'P0002' });
-    }
 
-    return {
-      id: data.id,
-      turmaId: data.turma_id,
-      autorId: data.autor_id,
-      motivo: data.motivo,
-      detalhes: data.detalhes,
-      status: data.status as ClassCycleReportStatus,
-      resolvidoPor: data.resolvido_por,
-      resolvidoEm: data.resolvido_em,
-      createdAt: data.created_at,
-    };
+    return this.mapReportRow(data);
   }
 
   async getClassIdentityForAdmin(turmaId: string): Promise<{
