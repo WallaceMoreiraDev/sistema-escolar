@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { RefreshCw } from 'lucide-react';
+import { toast } from 'sonner';
 import { JoinClassModal } from './JoinClassModal';
 import { CreateClassModal } from './CreateClassModal';
 import {
@@ -11,12 +14,30 @@ import { getErrorMessage } from '@/utils/errorMessages';
 import { createPortal } from 'react-dom';
 
 export function NoClassBanner() {
+  const queryClient = useQueryClient();
   const [isJoinOpen, setIsJoinOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
 
-  const { data: pendingRequest, isLoading } = useMyPendingClassRequest();
+  const { data: pendingRequest, isLoading, refetch: refetchPending } = useMyPendingClassRequest();
   const cancelMutation = useCancelClassRequest();
+
+  const handleCheckStatus = async () => {
+    if (isCheckingStatus) return;
+    setIsCheckingStatus(true);
+    try {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['me'] }),
+        refetchPending(),
+      ]);
+      toast.info('Status da solicitação verificado.');
+    } catch {
+      toast.error('Não foi possível verificar o status agora.');
+    } finally {
+      setIsCheckingStatus(false);
+    }
+  };
 
   const handleConfirmCancel = () => {
     cancelMutation.mutate(undefined, {
@@ -80,16 +101,28 @@ export function NoClassBanner() {
             </div>
           </div>
 
-          <button
-            onClick={() => setIsCancelConfirmOpen(true)}
-            disabled={cancelMutation.isPending}
-            className="px-5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-bold text-sm transition-all disabled:opacity-50 flex items-center gap-2 shrink-0"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-            </svg>
-            <span>Cancelar Solicitação</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleCheckStatus()}
+              disabled={isCheckingStatus}
+              className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-xs sm:text-sm transition-colors disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer"
+            >
+              <RefreshCw className={`w-4 h-4 text-primary ${isCheckingStatus ? 'animate-spin' : ''}`} />
+              <span>Verificar status</span>
+            </button>
+
+            <button
+              onClick={() => setIsCancelConfirmOpen(true)}
+              disabled={cancelMutation.isPending}
+              className="px-5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-bold text-sm transition-all disabled:opacity-50 flex items-center gap-2 shrink-0 cursor-pointer"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+              <span>Cancelar Solicitação</span>
+            </button>
+          </div>
         </div>
 
         {cancelErrorMessage && (

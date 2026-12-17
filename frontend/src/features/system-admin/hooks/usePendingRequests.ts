@@ -16,7 +16,10 @@ export function usePendingRequests(page: number = 1) {
     queryKey: ['admin-pending-class-requests', page],
     queryFn: () => adminClassApi.listPendingRequests(token!, page),
     enabled: !!token && isAdmin,
-    staleTime: 1000 * 60, // 1 minuto de cache
+    staleTime: 20_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
 }
 

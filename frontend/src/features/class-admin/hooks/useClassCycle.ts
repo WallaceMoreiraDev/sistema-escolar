@@ -122,7 +122,10 @@ export function useAdminCycleReports(
     },
     enabled: !!token && isAdmin,
     placeholderData: keepPreviousData,
-    staleTime: 1000 * 30,
+    staleTime: 20_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
 }
 

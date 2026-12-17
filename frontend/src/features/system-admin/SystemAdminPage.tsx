@@ -18,7 +18,7 @@ export function SystemAdminPage() {
   const { data: pendingResponse, isError: isPendingError } = usePendingRequests(1);
   const { data: reportsResponse, isError: isReportsError } = useAdminCycleReports(
     1,
-    1,
+    10,
     'pendente'
   );
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { CheckCircle2, Flag, Loader2 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2, Flag, Loader2, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   useAdminCycleReports,
@@ -12,12 +13,29 @@ import { getErrorMessage } from '@/utils/errorMessages';
  * Aba de moderação de reportes de contestação de ciclo/liderança enviados por alunos.
  */
 export function CycleReportsTab() {
+  const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<'pendente' | 'resolvido' | 'todos'>('pendente');
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
-  const { data: res, isLoading, isError } = useAdminCycleReports(page, 10, statusFilter);
+  const { data: res, isLoading, isFetching, isError, refetch } = useAdminCycleReports(
+    page,
+    10,
+    statusFilter
+  );
   const resolveMutation = useResolveAdminCycleReport();
+
+  const handleManualRefresh = async () => {
+    try {
+      await Promise.all([
+        refetch(),
+        queryClient.invalidateQueries({ queryKey: ['admin-pending-class-requests'] }),
+      ]);
+      toast.success('Reportes atualizados.');
+    } catch {
+      toast.error('Erro ao atualizar reportes.');
+    }
+  };
 
   const reports = res?.data ?? [];
   const pagination = res?.meta?.pagination;
@@ -45,19 +63,30 @@ export function CycleReportsTab() {
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Reportes enviados por estudantes sobre liderança ou dados desatualizados da turma.
         </p>
-        <select
-          aria-label="Filtrar status dos reportes"
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value as 'pendente' | 'resolvido' | 'todos');
-            setPage(1);
-          }}
-          className="min-w-0 w-full sm:w-auto px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 [color-scheme:light] dark:[color-scheme:dark] cursor-pointer"
-        >
-          <option value="pendente">Pendentes</option>
-          <option value="resolvido">Resolvidos</option>
-          <option value="todos">Todos</option>
-        </select>
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => void handleManualRefresh()}
+            disabled={isFetching}
+            className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-primary ${isFetching ? 'animate-spin' : ''}`} />
+            <span>Atualizar</span>
+          </button>
+          <select
+            aria-label="Filtrar status dos reportes"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as 'pendente' | 'resolvido' | 'todos');
+              setPage(1);
+            }}
+            className="min-w-0 w-full sm:w-auto px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 [color-scheme:light] dark:[color-scheme:dark] cursor-pointer"
+          >
+            <option value="pendente">Pendentes</option>
+            <option value="resolvido">Resolvidos</option>
+            <option value="todos">Todos</option>
+          </select>
+        </div>
       </div>
 
       {isLoading ? (
