@@ -2,16 +2,16 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Award,
-  CheckCircle2,
   ExternalLink,
+  Loader2,
   Power,
   Search,
   Shield,
   UserCheck,
   UserMinus,
   Users,
-  X,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import {
   useGremioProfile,
   useSearchGremioUsers,
@@ -26,9 +26,7 @@ export function GremioAdminSection() {
   const updateAdminMutation = useUpdateGremioAdmin();
 
   const [searchTerm, setSearchTerm] = useState('');
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null
-  );
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
 
   const { data: searchedUsers = [], isFetching: isSearching } = useSearchGremioUsers(
     searchTerm,
@@ -37,42 +35,44 @@ export function GremioAdminSection() {
 
   const handleToggleActive = async () => {
     if (!gremio) return;
-    setFeedback(null);
+    setPendingAction('toggle');
     try {
       const nextAtivo = !gremio.ativo;
       await updateAdminMutation.mutateAsync({ ativo: nextAtivo });
-      setFeedback({
-        type: 'success',
-        text: nextAtivo
+      toast.success(
+        nextAtivo
           ? 'Espaço do Grêmio ativado e visível para todos os estudantes.'
-          : 'Espaço do Grêmio desativado (oculto para estudantes).',
-      });
+          : 'Espaço do Grêmio desativado (oculto para estudantes).'
+      );
     } catch (err) {
       const msg =
         err instanceof ApiError
-          ? getErrorMessage(err.code) || err.message
+          ? getErrorMessage(err.code, err.message)
           : 'Erro ao atualizar status do Grêmio.';
-      setFeedback({ type: 'error', text: msg });
+      toast.error(msg);
+    } finally {
+      setPendingAction(null);
     }
   };
 
   const handleSetLeader = async (userId: string | null) => {
-    setFeedback(null);
+    setPendingAction(userId ?? 'remove-leader');
     try {
       await updateAdminMutation.mutateAsync({ liderPrincipalId: userId });
       setSearchTerm('');
-      setFeedback({
-        type: 'success',
-        text: userId
+      toast.success(
+        userId
           ? 'Responsável principal do Grêmio atualizado com sucesso.'
-          : 'Responsável principal removido.',
-      });
+          : 'Responsável principal removido.'
+      );
     } catch (err) {
       const msg =
         err instanceof ApiError
-          ? getErrorMessage(err.code) || err.message
+          ? getErrorMessage(err.code, err.message)
           : 'Erro ao definir responsável do Grêmio.';
-      setFeedback({ type: 'error', text: msg });
+      toast.error(msg);
+    } finally {
+      setPendingAction(null);
     }
   };
 
@@ -95,28 +95,6 @@ export function GremioAdminSection() {
 
   return (
     <div className="space-y-6">
-      {feedback && (
-        <div
-          className={`px-4 py-3 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2 border ${
-            feedback.type === 'success'
-              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-              : 'bg-destructive/10 text-destructive border-destructive/20'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{feedback.text}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="opacity-70 hover:opacity-100 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
       {/* Card de Status e Ativação */}
       <div className="glass-panel p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="flex items-start gap-4">
@@ -177,13 +155,17 @@ export function GremioAdminSection() {
             type="button"
             onClick={handleToggleActive}
             disabled={updateAdminMutation.isPending}
-            className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold shadow-md transition-all cursor-pointer disabled:opacity-50 ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold shadow-md transition-all duration-200 cursor-pointer disabled:opacity-50 ${
               gremio.ativo
                 ? 'bg-slate-900 text-white dark:bg-slate-800 hover:opacity-90'
-                : 'bg-primary text-white shadow-primary/20 hover:scale-105 active:scale-95'
+                : 'bg-primary text-white shadow-primary/20 active:scale-95'
             }`}
           >
-            <Power className="w-3.5 h-3.5" />
+            {pendingAction === 'toggle' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Power className="w-3.5 h-3.5" />
+            )}
             <span>{gremio.ativo ? 'Desativar Espaço' : 'Ativar Espaço'}</span>
           </button>
         </div>
@@ -218,9 +200,13 @@ export function GremioAdminSection() {
               type="button"
               onClick={() => handleSetLeader(null)}
               disabled={updateAdminMutation.isPending}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-muted-foreground hover:text-destructive transition-colors self-start sm:self-center cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-muted-foreground hover:text-destructive transition-colors self-start sm:self-center cursor-pointer disabled:opacity-50"
             >
-              <UserMinus className="w-3.5 h-3.5" />
+              {pendingAction === 'remove-leader' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <UserMinus className="w-3.5 h-3.5" />
+              )}
               <span>Remover Responsável</span>
             </button>
           )}
@@ -258,9 +244,10 @@ export function GremioAdminSection() {
                     type="button"
                     onClick={() => handleSetLeader(u.id)}
                     disabled={updateAdminMutation.isPending}
-                    className="px-3.5 py-1.5 rounded-xl bg-primary text-white text-xs font-bold shadow-sm shadow-primary/20 hover:opacity-90 shrink-0 cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-white text-xs font-bold shadow-sm shadow-primary/20 hover:opacity-90 shrink-0 cursor-pointer disabled:opacity-50"
                   >
-                    Nomear
+                    {pendingAction === u.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Nomear</span>
                   </button>
                 </div>
               ))}
