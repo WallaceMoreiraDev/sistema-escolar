@@ -2,24 +2,28 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tansta
 import { useAuth } from '@/features/auth/contexts/AuthContext';
 import { adminClassApi } from '../api/adminClassApi';
 import { ApiError } from '@/utils/apiError';
-import { ActiveClassDTO, ApiResponse } from '@shared/types';
+import { ActiveClassDTO, ApiResponse, StatusCicloTurma } from '@shared/types';
 
 export type ActiveClass = ActiveClassDTO;
 
 /**
  * Hook para listar turmas ativas gerenciadas pelo Administrador Geral (GET /api/admin/turmas?page=X&limit=Y).
  */
-export function useActiveClasses(page: number = 1, limit: number = 5) {
+export function useActiveClasses(
+  page: number = 1,
+  limit: number = 5,
+  statusCiclo?: StatusCicloTurma
+) {
   const { session } = useAuth();
   const token = session?.access_token;
 
   return useQuery<ApiResponse<ActiveClassDTO[]>>({
-    queryKey: ['admin-active-classes', page, limit],
+    queryKey: ['admin-active-classes', page, limit, statusCiclo ?? 'todos'],
     queryFn: async () => {
       if (!token) {
         throw new ApiError('UNAUTHORIZED', 401, undefined, 'Usuário não autenticado.');
       }
-      return adminClassApi.listActiveClasses(token, page, limit);
+      return adminClassApi.listActiveClasses(token, page, limit, statusCiclo);
     },
     placeholderData: keepPreviousData,
     enabled: !!token,

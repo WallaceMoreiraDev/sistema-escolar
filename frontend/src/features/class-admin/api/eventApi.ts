@@ -31,14 +31,20 @@ export const eventApi = {
    */
   async listAdminEvents(
     token: string,
-    params: { page?: number; limit?: number; turmaId?: string }
+    params: { page?: number; limit?: number; turmaId?: string; incluirArquivados?: boolean }
   ): Promise<ApiResponse<EventDTO[]>> {
-    listAdminEventsQuerySchema.parse(params);
+    listAdminEventsQuerySchema.parse({
+      page: params.page,
+      limit: params.limit,
+      turmaId: params.turmaId,
+      incluirArquivados: params.incluirArquivados ? 'true' : undefined,
+    });
 
     const searchParams = new URLSearchParams();
     if (params.page !== undefined) searchParams.append('page', String(params.page));
     if (params.limit !== undefined) searchParams.append('limit', String(params.limit));
     if (params.turmaId) searchParams.append('turmaId', params.turmaId);
+    if (params.incluirArquivados) searchParams.append('incluirArquivados', 'true');
 
     const res = await fetch(`${API_URL}/api/turmas/eventos/gestao?${searchParams.toString()}`, {
       headers: {

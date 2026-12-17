@@ -28,6 +28,11 @@ const NoticeModal = lazyWithRetry(() =>
 const ClassAdminPage = lazyWithRetry(() =>
   import('@/features/class-admin/ClassAdminPage').then((m) => ({ default: m.ClassAdminPage }))
 );
+const ClassCycleWizardPage = lazyWithRetry(() =>
+  import('@/features/class-admin/ClassCycleWizardPage').then((m) => ({
+    default: m.ClassCycleWizardPage,
+  }))
+);
 const SystemAdminPage = lazyWithRetry(() =>
   import('@/features/system-admin/SystemAdminPage').then((m) => ({ default: m.SystemAdminPage }))
 );
@@ -164,6 +169,10 @@ export const router = createBrowserRouter([
               {
                 path: 'painel-turma',
                 element: withSuspense(ClassAdminPage),
+              },
+              {
+                path: 'painel-turma/virada',
+                element: withSuspense(ClassCycleWizardPage),
               },
             ],
           },

@@ -21,19 +21,20 @@ import { ApiError } from '@/utils/apiError';
 export function useAdminClassEvents(
   page = 1,
   limit = 5,
-  turmaId?: string
+  turmaId?: string,
+  incluirArquivados = false
 ) {
   const { session, user } = useAuth();
   const token = session?.access_token;
   const hasClassAccess = !!user?.turma || user?.role === 'ADMIN';
 
   return useQuery({
-    queryKey: ['admin-class-events', { page, limit, turmaId }],
+    queryKey: ['admin-class-events', { page, limit, turmaId, incluirArquivados }],
     queryFn: async () => {
       if (!token) {
         throw new ApiError('UNAUTHORIZED', 401, undefined, 'Usuário não autenticado.');
       }
-      return eventApi.listAdminEvents(token, { page, limit, turmaId });
+      return eventApi.listAdminEvents(token, { page, limit, turmaId, incluirArquivados });
     },
     enabled: !!token && hasClassAccess,
     placeholderData: keepPreviousData,

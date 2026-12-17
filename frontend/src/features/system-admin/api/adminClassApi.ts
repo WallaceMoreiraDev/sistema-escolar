@@ -5,6 +5,7 @@ import {
   ApproveClassRequestPayload,
   ApproveClassRequestResponse,
   ActiveClassDTO,
+  StatusCicloTurma,
 } from '@shared/types';
 import {
   adminActiveClassesPaginationQuerySchema,
@@ -105,11 +106,15 @@ export const adminClassApi = {
   async listActiveClasses(
     token: string,
     page = 1,
-    limit = 5
+    limit = 5,
+    statusCiclo?: StatusCicloTurma
   ): Promise<ApiResponse<ActiveClassDTO[]>> {
-    adminActiveClassesPaginationQuerySchema.parse({ page, limit });
+    adminActiveClassesPaginationQuerySchema.parse({ page, limit, statusCiclo });
 
-    const res = await fetch(`${API_URL}/api/admin/turmas?page=${page}&limit=${limit}`, {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (statusCiclo) params.append('statusCiclo', statusCiclo);
+
+    const res = await fetch(`${API_URL}/api/admin/turmas?${params.toString()}`, {
       headers: {
         Authorization: `Bearer ${token}`,
       },

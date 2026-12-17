@@ -1,16 +1,20 @@
 import { useState } from 'react';
 import { usePendingRequests, useApproveRequest, useRejectRequest } from '../hooks/usePendingRequests';
+import { useAdminCycleReports } from '@/features/class-admin/hooks/useClassCycle';
 import { AdminClassRequestDTO, ApproveClassRequestResponse } from '@shared/types';
 import { ConfirmModal } from '../../../components/ui/ConfirmModal';
 import { PendingRequestModal } from './PendingRequestModal';
 import { ApprovedClassSuccessModal } from './ApprovedClassSuccessModal';
+import { CycleReportsTab } from './CycleReportsTab';
 import { ApiError } from '@/utils/apiError';
 import { getErrorMessage } from '@/utils/errorMessages';
 
 export function PendingRequestsSection() {
+  const [activeSubTab, setActiveSubTab] = useState<'pedidos' | 'reportes'>('pedidos');
   const [page, setPage] = useState(1);
 
   const { data: response, isLoading, isError } = usePendingRequests(page);
+  const { data: reportsRes, isError: isReportsError } = useAdminCycleReports(1, 1, 'pendente');
   const approveMutation = useApproveRequest();
   const rejectMutation = useRejectRequest();
 
@@ -28,6 +32,7 @@ export function PendingRequestsSection() {
   const pagination = response?.meta?.pagination;
   const totalPages = pagination?.totalPages || 0;
   const totalItems = pagination?.total || 0;
+  const pendingReportsCount = !isReportsError ? (reportsRes?.meta?.totalPendentes ?? 0) : 0;
 
   const confirmApprove = () => {
     if (requestToApprove) {
@@ -77,7 +82,7 @@ export function PendingRequestsSection() {
 
   return (
     <section>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -86,17 +91,60 @@ export function PendingRequestsSection() {
           </div>
           <div>
             <div className="flex items-center gap-3">
-              <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Pedidos Pendentes</h2>
-              {!isLoading && totalItems > 0 && (
+              <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Solicitações</h2>
+              {activeSubTab === 'pedidos' && !isLoading && totalItems > 0 && (
                 <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400 text-xs font-bold">
                   {totalItems} aguardando
                 </span>
               )}
             </div>
-            <p className="text-sm text-slate-500">Fila de moderação para criação de novas turmas.</p>
+            <p className="text-sm text-slate-500">
+              Fila de criação de novas turmas e reportes de ciclo enviados por alunos.
+            </p>
           </div>
         </div>
+
+        <div className="glass-panel p-1 rounded-xl inline-flex items-center gap-1 self-start lg:self-auto">
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('pedidos')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              activeSubTab === 'pedidos'
+                ? 'bg-primary text-primary-foreground shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            Novas Turmas{totalItems > 0 ? ` (${totalItems})` : ''}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('reportes')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              activeSubTab === 'reportes'
+                ? 'bg-primary text-primary-foreground shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <span>Reportes de Ciclo</span>
+            {pendingReportsCount > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
+                  activeSubTab === 'reportes'
+                    ? 'bg-white text-primary'
+                    : 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
+                }`}
+              >
+                {pendingReportsCount}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
+
+      {activeSubTab === 'reportes' ? (
+        <CycleReportsTab />
+      ) : (
+        <>
 
       {actionErrorMessage && (
         <div className="mb-4 p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/50 flex items-center gap-3 text-red-600 dark:text-red-400 text-sm font-semibold">
@@ -319,6 +367,8 @@ export function PendingRequestsSection() {
         data={approvedResult?.data || null}
         requesterName={approvedResult?.requesterName}
       />
+        </>
+      )}
     </section>
   );
 }

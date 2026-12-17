@@ -10,13 +10,25 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { usePendingRequests } from './hooks/usePendingRequests';
+import { useAdminCycleReports } from '@/features/class-admin/hooks/useClassCycle';
 import { AdminMobileNav, AdminNavGroup } from './components/AdminMobileNav';
 
 export function SystemAdminPage() {
   const location = useLocation();
   const { data: pendingResponse, isError: isPendingError } = usePendingRequests(1);
+  const { data: reportsResponse, isError: isReportsError } = useAdminCycleReports(
+    1,
+    1,
+    'pendente'
+  );
 
-  const pendingCount = !isPendingError ? (pendingResponse?.meta?.pagination?.total ?? 0) : 0;
+  const requestsPendingCount = !isPendingError
+    ? (pendingResponse?.meta?.pagination?.total ?? 0)
+    : 0;
+  const reportsPendingCount = !isReportsError
+    ? (reportsResponse?.meta?.totalPendentes ?? 0)
+    : 0;
+  const pendingCount = requestsPendingCount + reportsPendingCount;
 
   const groups: AdminNavGroup[] = [
     {
