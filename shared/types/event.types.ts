@@ -45,6 +45,7 @@ export interface EventDTO {
   criadoPor: string | null;
   createdAt: string | null; // ISO 8601 UTC
   grupoDestinatario?: GrupoDestinatario;
+  arquivadoEm?: string | null;
   concluida?: boolean;
 }
 
