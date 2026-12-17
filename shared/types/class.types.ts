@@ -143,6 +143,8 @@ export interface ArchivePreviewDTO {
 export interface ExecuteClassCyclePayload {
   turmaId?: string;
   nomeOficial: string;
+  ano?: AnoTurma | null;
+  curso?: string | null;
   cicloLetivo: string;
   turno: TurnoTurma;
   localSala?: string | null;
@@ -201,9 +203,15 @@ export interface ClassCycleReportDTO {
   motivo: string;
   detalhes: string | null;
   status: ClassCycleReportStatus;
+  respostaAdmin: string | null;
   resolvidoPor: string | null;
   resolvidoEm: string | null;
   createdAt: string;
+}
+
+export interface MyClassCycleReportsDTO {
+  pendente: ClassCycleReportDTO | null;
+  ultimoResolvido: ClassCycleReportDTO | null;
 }
 
 export interface CreateClassCycleReportPayload {
@@ -212,7 +220,7 @@ export interface CreateClassCycleReportPayload {
 }
 
 export interface ResolveClassCycleReportPayload {
-  observacao?: string | null;
+  respostaAdmin?: string | null;
 }
 
 export interface AdminUpdateClassCyclePayload {
