@@ -24,6 +24,7 @@ export interface AdminStatsResumoDTO {
   ativos24h: number;
   ativos72h: number;
   ativos7d: number;
+  ativos30d?: number;
   totalChecks: number;
   usuariosUsandoChecklist: number;
   usuariosComPush: number;
@@ -45,6 +46,7 @@ export interface AdminStatsTurmaDTO {
   usuariosComPush: number;
   usuariosPwaInstalado: number;
   eventosCriados7d: number;
+  ultimoEventoEm?: string | null;
 }
 
 export interface AdminStatsDTO {
