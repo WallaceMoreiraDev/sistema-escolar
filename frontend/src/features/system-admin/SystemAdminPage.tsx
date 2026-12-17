@@ -1,156 +1,133 @@
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Award,
   BarChart3,
   Coins,
   Inbox,
-  LayoutGrid,
   LayoutTemplate,
   Megaphone,
+  School,
   ShieldAlert,
 } from 'lucide-react';
-import { AdminStatsSection } from './components/AdminStatsSection';
-import { AnnouncementManagementSection } from './components/AnnouncementManagementSection';
-import { FundingSection } from './components/FundingSection';
-import { GremioAdminSection } from './components/GremioAdminSection';
-import { MuralManagementSection } from './components/MuralManagementSection';
-import { PendingRequestsSection } from './components/PendingRequestsSection';
-import { SystemHealthSection } from './components/SystemHealthSection';
 import { usePendingRequests } from './hooks/usePendingRequests';
-
-type AdminTabId =
-  | 'estatisticas'
-  | 'comunicados'
-  | 'mural'
-  | 'gremio'
-  | 'solicitacoes'
-  | 'financiamento'
-  | 'sistema';
-
-const VALID_TABS: readonly AdminTabId[] = [
-  'estatisticas',
-  'comunicados',
-  'mural',
-  'gremio',
-  'solicitacoes',
-  'financiamento',
-  'sistema',
-];
-
-function resolveAdminTab(rawTab: string | null): AdminTabId {
-  if (rawTab && (VALID_TABS as readonly string[]).includes(rawTab)) {
-    return rawTab as AdminTabId;
-  }
-  return 'estatisticas';
-}
+import { AdminMobileNav, AdminNavGroup } from './components/AdminMobileNav';
 
 export function SystemAdminPage() {
-  const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const { data: pendingResponse } = usePendingRequests(1);
+  const location = useLocation();
+  const { data: pendingResponse, isError: isPendingError } = usePendingRequests(1);
 
-  const activeTab = resolveAdminTab(searchParams.get('tab'));
-  const pendingCount = pendingResponse?.meta?.pagination?.total ?? 0;
+  const pendingCount = !isPendingError ? (pendingResponse?.meta?.pagination?.total ?? 0) : 0;
 
-  const handleSelectTab = (tabId: AdminTabId) => {
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.set('tab', tabId);
-    setSearchParams(nextParams, { replace: true });
-  };
-
-  const tabs: Array<{
-    id: AdminTabId;
-    label: string;
-    icon: typeof BarChart3;
-    badgeCount?: number;
-  }> = [
-    { id: 'estatisticas', label: 'Estatísticas', icon: BarChart3 },
-    { id: 'comunicados', label: 'Banners & Modais', icon: LayoutTemplate },
-    { id: 'mural', label: 'Mural Geral', icon: Megaphone },
-    { id: 'gremio', label: 'Grêmio', icon: Award },
+  const groups: AdminNavGroup[] = [
     {
-      id: 'solicitacoes',
-      label: 'Solicitações',
-      icon: Inbox,
-      badgeCount: pendingCount,
+      title: 'Visão Geral',
+      items: [{ slug: 'estatisticas', label: 'Estatísticas', icon: BarChart3 }],
     },
-    { id: 'financiamento', label: 'Financiamento', icon: Coins },
-    { id: 'sistema', label: 'Saúde & Segurança', icon: ShieldAlert },
+    {
+      title: 'Gestão Escolar',
+      items: [
+        { slug: 'turmas', label: 'Turmas Ativas', icon: School },
+        {
+          slug: 'solicitacoes',
+          label: 'Solicitações',
+          icon: Inbox,
+          badgeCount: pendingCount,
+        },
+        { slug: 'gremio', label: 'Grêmio Estudantil', icon: Award },
+      ],
+    },
+    {
+      title: 'Comunicação',
+      items: [
+        { slug: 'mural', label: 'Mural da Escola', icon: Megaphone },
+        { slug: 'comunicados', label: 'Banners & Comunicados', icon: LayoutTemplate },
+      ],
+    },
+    {
+      title: 'Plataforma',
+      items: [
+        { slug: 'financiamento', label: 'Financiamento', icon: Coins },
+        { slug: 'sistema', label: 'Saúde e Segurança', icon: ShieldAlert },
+      ],
+    },
   ];
 
+  const pathSegments = location.pathname.split('/').filter(Boolean);
+  const lastSegment = pathSegments[pathSegments.length - 1] || 'estatisticas';
+  const allItems = groups.flatMap((g) => g.items);
+  const currentSlug = allItems.some((item) => item.slug === lastSegment)
+    ? lastSegment
+    : 'estatisticas';
+
   return (
-    <div className="w-full animate-in fade-in slide-in-from-bottom-4 duration-700">
-      <header className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-            Painel do Administrador Geral
-          </h1>
-          <p className="text-slate-500 dark:text-slate-400">
-            QG do Sistema. Acesso restrito à diretoria e administração da plataforma.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => navigate('/app/admin-turmas')}
-          className="px-6 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-primary/30 text-slate-900 dark:text-white rounded-xl shadow-lg shadow-slate-200/50 dark:shadow-none hover:shadow-primary/20 font-bold transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-3 group cursor-pointer"
-        >
-          <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-colors">
-            <LayoutGrid className="w-4 h-4" />
-          </div>
-          <span>Gerenciar Turmas</span>
-        </button>
+    <div className="w-full animate-in fade-in duration-200">
+      <header className="mb-4 xl:mb-6">
+        <h1 className="text-xl sm:text-2xl xl:text-3xl font-bold text-slate-900 dark:text-white">
+          Painel do Administrador Geral
+        </h1>
+        <p className="hidden sm:block text-xs xl:text-sm text-slate-500 dark:text-slate-400">
+          QG do Sistema. Acesso restrito à diretoria e administração da plataforma.
+        </p>
       </header>
 
-      {/* Navegação por Abas */}
-      <div className="mb-8">
-        <div
-          role="tablist"
-          aria-label="Seções do Painel Administrativo"
-          className="glass-panel p-1.5 rounded-2xl flex items-center gap-1.5 overflow-x-auto no-scrollbar"
-        >
-          {tabs.map(({ id, label, icon: Icon, badgeCount }) => {
-            const isActive = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => handleSelectTab(id)}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
-                  isActive
-                    ? 'bg-primary text-white shadow-md shadow-primary/20'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{label}</span>
-                {badgeCount !== undefined && badgeCount > 0 && (
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-black leading-none ${
-                      isActive
-                        ? 'bg-white text-primary'
-                        : 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
-                    }`}
-                  >
-                    {badgeCount}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {/* Navegação mobile/tablet (< xl): barra de pílulas + Bottom Sheet */}
+      <AdminMobileNav groups={groups} currentSlug={currentSlug} pendingCount={pendingCount} />
 
-      {/* Conteúdo da Aba Ativa */}
-      <div key={activeTab} role="tabpanel" className="animate-in fade-in duration-200">
-        {activeTab === 'estatisticas' && <AdminStatsSection />}
-        {activeTab === 'comunicados' && <AnnouncementManagementSection />}
-        {activeTab === 'mural' && <MuralManagementSection />}
-        {activeTab === 'gremio' && <GremioAdminSection />}
-        {activeTab === 'solicitacoes' && <PendingRequestsSection />}
-        {activeTab === 'financiamento' && <FundingSection />}
-        {activeTab === 'sistema' && <SystemHealthSection />}
+      {/* Layout em 2 colunas no desktop xl+ */}
+      <div className="flex flex-col xl:flex-row items-start gap-6">
+        <aside
+          aria-label="Seções do Painel Administrativo"
+          className="hidden xl:block w-52 shrink-0 sticky top-6"
+        >
+          <nav className="glass-panel p-3 rounded-2xl border border-slate-200/70 dark:border-slate-800/80 space-y-4">
+            {groups.map((group) => (
+              <div key={group.title} className="space-y-1">
+                <p className="px-2.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  {group.title}
+                </p>
+                <div className="space-y-0.5">
+                  {group.items.map(({ slug, label, icon: Icon, badgeCount }) => (
+                    <NavLink
+                      key={slug}
+                      to={`/app/painel-admin/${slug}`}
+                      className={({ isActive }) =>
+                        `flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-colors duration-200 ${
+                          isActive
+                            ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/20'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+                        }`
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          <span className="flex items-center gap-2 min-w-0">
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span className="truncate">{label}</span>
+                          </span>
+                          {badgeCount !== undefined && badgeCount > 0 && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none shrink-0 ${
+                                isActive
+                                  ? 'bg-white text-primary'
+                                  : 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
+                              }`}
+                            >
+                              {badgeCount}
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </nav>
+        </aside>
+
+        <div className="min-w-0 flex-1 w-full">
+          <Outlet />
+        </div>
       </div>
     </div>
   );

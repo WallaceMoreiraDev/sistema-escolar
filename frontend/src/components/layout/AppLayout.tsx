@@ -548,7 +548,7 @@ export function AppLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50/30 dark:bg-slate-950/60 flex flex-col md:flex-row overflow-x-hidden pb-20 md:pb-0">
+    <div className="min-h-screen bg-slate-50/30 dark:bg-slate-950/60 flex flex-col md:flex-row overflow-x-clip pb-20 md:pb-0">
       <Sidebar
         onOpenWelcome={() => setIsWelcomeModalOpen(true)}
         onOpenWhatsNew={() => setIsManualWhatsNewOpen(true)}

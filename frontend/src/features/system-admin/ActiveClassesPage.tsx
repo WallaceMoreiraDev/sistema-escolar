@@ -1,15 +1,13 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft,
   School,
   Users,
   Eye,
   Trash2,
-  CheckCircle2,
-  AlertCircle,
   Calendar,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useActiveClasses, useDeleteClass, ActiveClass } from './hooks/useActiveClasses';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { ApiError } from '@/utils/apiError';
@@ -24,33 +22,21 @@ export function ActiveClassesPage() {
   const deleteMutation = useDeleteClass();
 
   const [classToDelete, setClassToDelete] = useState<ActiveClass | null>(null);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const confirmDelete = () => {
     if (classToDelete) {
       deleteMutation.mutate(classToDelete.id, {
         onSuccess: (data) => {
           setClassToDelete(null);
-          setFeedback({
-            type: 'success',
-            message: data?.message || 'Turma destruída com sucesso.',
-          });
-          setTimeout(() => setFeedback(null), 4000);
+          toast.success(data?.message || 'Turma destruída com sucesso.');
         },
         onError: (err: unknown) => {
           setClassToDelete(null);
-          if (err instanceof ApiError) {
-            setFeedback({
-              type: 'error',
-              message: getErrorMessage(err.code, err.message),
-            });
-          } else {
-            setFeedback({
-              type: 'error',
-              message: 'Ocorreu um erro ao excluir a turma. Tente novamente.',
-            });
-          }
-          setTimeout(() => setFeedback(null), 5000);
+          const message =
+            err instanceof ApiError
+              ? getErrorMessage(err.code, err.message)
+              : 'Ocorreu um erro ao excluir a turma. Tente novamente.';
+          toast.error(message);
         },
       });
     }
@@ -67,50 +53,26 @@ export function ActiveClassesPage() {
   const totalCount = pagination?.total || classes.length;
 
   return (
-    <div className="w-full animate-in fade-in slide-in-from-bottom-4 duration-700">
-      <header className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => navigate('/app/painel-admin')}
-            className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white rounded-xl shadow-sm transition-colors"
-            title="Voltar ao Painel Geral"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div>
-            <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Turmas da Escola</h1>
-            <p className="text-slate-500">Gestão global de todas as turmas ativas na plataforma.</p>
-          </div>
-        </div>
-      </header>
-
-      {feedback && (
-        <div
-          className={`mb-6 p-4 rounded-2xl border flex items-center gap-3 animate-in fade-in slide-in-from-top-2 text-sm font-semibold ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-              : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300'
-          }`}
-        >
-          {feedback.type === 'success' ? (
-            <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-500" />
-          ) : (
-            <AlertCircle className="w-5 h-5 shrink-0 text-rose-500" />
-          )}
-          <span>{feedback.message}</span>
-        </div>
-      )}
-
+    <div className="w-full animate-in fade-in duration-200">
       <div className="w-full">
         <div className="glass-card overflow-hidden">
-          <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
-            <h3 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+          <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                 <School className="w-4 h-4" />
               </div>
-              Lista de Turmas
-            </h3>
-            <span className="text-sm text-slate-500 font-medium">Total: {totalCount}</span>
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                  Turmas Ativas da Escola
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Gestão global de todas as turmas ativas na plataforma.
+                </p>
+              </div>
+            </div>
+            <span className="text-sm text-slate-500 dark:text-slate-400 font-semibold shrink-0">
+              Total: {totalCount}
+            </span>
           </div>
 
           <div

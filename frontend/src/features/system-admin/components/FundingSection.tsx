@@ -1,6 +1,8 @@
-import { useState } from 'react';
-import { CircleDollarSign, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CircleDollarSign } from 'lucide-react';
+import { toast } from 'sonner';
 import { useFunding, useUpdateFunding } from '../hooks/useFunding';
+import { SaveActionFooter, SaveFeedbackStatus } from '@/components/ui/SaveActionFooter';
 import { ApiError } from '@/utils/apiError';
 import { getErrorMessage } from '@/utils/errorMessages';
 
@@ -10,34 +12,54 @@ export function FundingSection() {
 
   // Mantém controle da digitação do usuário sem necessitar de useEffect para sincronizar
   const [rawInput, setRawInput] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SaveFeedbackStatus>('idle');
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const successTimerRef = useRef<number | null>(null);
 
-  const displayValue =
-    rawInput !== null
-      ? rawInput
-      : funding?.metaArrecadadaMes !== undefined
-      ? funding.metaArrecadadaMes.toString()
-      : '';
+  useEffect(() => {
+    return () => {
+      if (successTimerRef.current) {
+        window.clearTimeout(successTimerRef.current);
+      }
+    };
+  }, []);
+
+  const baselineValue =
+    funding?.metaArrecadadaMes !== undefined ? funding.metaArrecadadaMes.toString() : '';
+
+  const displayValue = rawInput !== null ? rawInput : baselineValue;
+  const isDirty = rawInput !== null && rawInput !== baselineValue;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
-    setSuccessMsg(false);
+    if (successTimerRef.current) {
+      window.clearTimeout(successTimerRef.current);
+    }
+    setSaveStatus('idle');
+    setFeedbackMessage(null);
 
     const val = parseFloat(displayValue);
     if (isNaN(val)) {
-      setErrorMsg('Informe um valor numérico válido.');
+      const msg = 'Informe um valor numérico válido.';
+      setSaveStatus('error');
+      setFeedbackMessage(msg);
+      toast.error(msg);
       return;
     }
 
     if (val < 0) {
-      setErrorMsg('O valor arrecadado não pode ser negativo.');
+      const msg = 'O valor arrecadado não pode ser negativo.';
+      setSaveStatus('error');
+      setFeedbackMessage(msg);
+      toast.error(msg);
       return;
     }
 
     if (val > 100000) {
-      setErrorMsg('O valor arrecadado excede o limite permitido (R$ 100.000,00).');
+      const msg = 'O valor arrecadado excede o limite permitido (R$ 100.000,00).';
+      setSaveStatus('error');
+      setFeedbackMessage(msg);
+      toast.error(msg);
       return;
     }
 
@@ -46,15 +68,22 @@ export function FundingSection() {
       {
         onSuccess: () => {
           setRawInput(null);
-          setSuccessMsg(true);
-          setTimeout(() => setSuccessMsg(false), 4000);
+          setSaveStatus('success');
+          setFeedbackMessage('Valor salvo com sucesso.');
+          toast.success('Meta de financiamento atualizada com sucesso!');
+          successTimerRef.current = window.setTimeout(() => {
+            setSaveStatus('idle');
+            setFeedbackMessage(null);
+          }, 4000);
         },
         onError: (err: unknown) => {
-          if (err instanceof ApiError) {
-            setErrorMsg(getErrorMessage(err.code, err.message));
-          } else {
-            setErrorMsg('Ocorreu um erro ao atualizar a meta de financiamento.');
-          }
+          const msg =
+            err instanceof ApiError
+              ? getErrorMessage(err.code, err.message)
+              : 'Ocorreu um erro ao atualizar a meta de financiamento.';
+          setSaveStatus('error');
+          setFeedbackMessage(msg);
+          toast.error(msg);
         },
       }
     );
@@ -68,23 +97,31 @@ export function FundingSection() {
             <CircleDollarSign className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Gestão de Financiamento</h2>
+            <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
+              Gestão de Financiamento
+            </h2>
           </div>
         </div>
       </div>
 
-      <p className="text-sm text-slate-500 mb-6 -mt-2">
+      <p className="text-sm text-slate-500 dark:text-slate-400 mb-6 -mt-2">
         Atualização em tempo real da meta do domínio oficial da plataforma.
       </p>
 
-      <form onSubmit={handleSubmit} className="flex flex-col md:flex-row gap-4 items-start md:items-end">
-        <div className="flex-1 w-full space-y-2">
-          <label className="text-sm font-bold text-slate-700 dark:text-slate-300">
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="w-full space-y-2">
+          <label
+            htmlFor="funding-meta-input"
+            className="text-sm font-bold text-slate-700 dark:text-slate-300"
+          >
             Valor Arrecadado para o Domínio (R$)
           </label>
           <div className="relative">
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-slate-400">R$</span>
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-slate-400">
+              R$
+            </span>
             <input
+              id="funding-meta-input"
               type="number"
               step="0.01"
               min="0"
@@ -93,7 +130,10 @@ export function FundingSection() {
               disabled={isLoading || updateMutation.isPending}
               value={displayValue}
               onChange={(e) => {
-                setErrorMsg(null);
+                if (saveStatus !== 'idle') {
+                  setSaveStatus('idle');
+                  setFeedbackMessage(null);
+                }
                 setRawInput(e.target.value);
               }}
               placeholder="0.00"
@@ -102,35 +142,16 @@ export function FundingSection() {
           </div>
         </div>
 
-        <button
-          type="submit"
-          disabled={isLoading || updateMutation.isPending}
-          className="w-full md:w-auto px-8 py-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-xl font-bold flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 shadow-sm"
-        >
-          {updateMutation.isPending ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Salvando...
-            </>
-          ) : (
-            'Salvar Valor'
-          )}
-        </button>
+        <SaveActionFooter
+          isDirty={isDirty}
+          isSaving={updateMutation.isPending}
+          status={saveStatus}
+          feedbackMessage={feedbackMessage}
+          submitLabel="Salvar Valor"
+          savingLabel="Salvando..."
+          sticky={false}
+        />
       </form>
-
-      {errorMsg && (
-        <div className="mt-4 p-3 rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-900/20 dark:text-rose-400 border border-rose-100 dark:border-rose-900/50 font-medium text-sm flex items-center gap-2 animate-in fade-in">
-          <AlertCircle className="w-5 h-5 shrink-0 text-rose-500" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
-
-      {successMsg && (
-        <div className="mt-4 p-3 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/50 font-medium text-sm flex items-center gap-2 animate-in fade-in">
-          <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-500" />
-          <span>Valor atualizado com sucesso! O dashboard dos alunos já reflete o novo valor.</span>
-        </div>
-      )}
     </section>
   );
 }

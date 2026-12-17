@@ -34,6 +34,42 @@ const SystemAdminPage = lazyWithRetry(() =>
 const ActiveClassesPage = lazyWithRetry(() =>
   import('@/features/system-admin/ActiveClassesPage').then((m) => ({ default: m.ActiveClassesPage }))
 );
+const AdminStatsSection = lazyWithRetry(() =>
+  import('@/features/system-admin/components/AdminStatsSection').then((m) => ({
+    default: m.AdminStatsSection,
+  }))
+);
+const PendingRequestsSection = lazyWithRetry(() =>
+  import('@/features/system-admin/components/PendingRequestsSection').then((m) => ({
+    default: m.PendingRequestsSection,
+  }))
+);
+const GremioAdminSection = lazyWithRetry(() =>
+  import('@/features/system-admin/components/GremioAdminSection').then((m) => ({
+    default: m.GremioAdminSection,
+  }))
+);
+const MuralManagementSection = lazyWithRetry(() =>
+  import('@/features/system-admin/components/MuralManagementSection').then((m) => ({
+    default: m.MuralManagementSection,
+  }))
+);
+const AnnouncementManagementSection = lazyWithRetry(() =>
+  import('@/features/system-admin/components/AnnouncementManagementSection').then((m) => ({
+    default: m.AnnouncementManagementSection,
+  }))
+);
+const FundingSection = lazyWithRetry(() =>
+  import('@/features/system-admin/components/FundingSection').then((m) => ({
+    default: m.FundingSection,
+  }))
+);
+const SystemHealthSection = lazyWithRetry(() =>
+  import('@/features/system-admin/components/SystemHealthSection').then((m) => ({
+    default: m.SystemHealthSection,
+  }))
+);
+import { AdminIndexRedirect } from '@/features/system-admin/components/AdminIndexRedirect';
 const OnboardingPage = lazyWithRetry(() =>
   import('@/features/onboarding/OnboardingPage').then((m) => ({ default: m.OnboardingPage }))
 );
@@ -138,10 +174,52 @@ export const router = createBrowserRouter([
               {
                 path: 'painel-admin',
                 element: withSuspense(SystemAdminPage),
+                children: [
+                  {
+                    index: true,
+                    element: <AdminIndexRedirect />,
+                  },
+                  {
+                    path: 'estatisticas',
+                    element: withSuspense(AdminStatsSection),
+                  },
+                  {
+                    path: 'turmas',
+                    element: withSuspense(ActiveClassesPage),
+                  },
+                  {
+                    path: 'solicitacoes',
+                    element: withSuspense(PendingRequestsSection),
+                  },
+                  {
+                    path: 'gremio',
+                    element: withSuspense(GremioAdminSection),
+                  },
+                  {
+                    path: 'mural',
+                    element: withSuspense(MuralManagementSection),
+                  },
+                  {
+                    path: 'comunicados',
+                    element: withSuspense(AnnouncementManagementSection),
+                  },
+                  {
+                    path: 'financiamento',
+                    element: withSuspense(FundingSection),
+                  },
+                  {
+                    path: 'sistema',
+                    element: withSuspense(SystemHealthSection),
+                  },
+                  {
+                    path: '*',
+                    element: <Navigate to="/app/painel-admin/estatisticas" replace />,
+                  },
+                ],
               },
               {
                 path: 'admin-turmas',
-                element: withSuspense(ActiveClassesPage),
+                element: <Navigate to="/app/painel-admin/turmas" replace />,
               },
             ],
           },
