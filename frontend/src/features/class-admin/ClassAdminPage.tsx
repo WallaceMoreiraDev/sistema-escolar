@@ -1,12 +1,13 @@
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Eye, ArrowLeft } from 'lucide-react';
+import { Eye, ArrowLeft, Lock } from 'lucide-react';
 import { useAuth } from '@/features/auth/contexts/AuthContext';
 import { adminClassApi } from '../system-admin/api/adminClassApi';
 import { InviteSection } from './components/InviteSection';
 import { EventManagementSection } from './components/EventManagementSection';
 import { MemberManagementSection } from './components/MemberManagementSection';
 import { UsefulLinksSection } from './components/UsefulLinksSection';
+import { ClassCycleSection } from './components/cycle/ClassCycleSection';
 
 export function ClassAdminPage() {
   const [searchParams] = useSearchParams();
@@ -28,6 +29,16 @@ export function ClassAdminPage() {
   });
 
   const inspectedClass = classResponse?.data;
+  const effectiveCicloLetivo = isGlobalAdminView
+    ? inspectedClass?.cicloLetivo
+    : user?.turma?.cicloLetivo;
+  const effectiveStatusCiclo = isGlobalAdminView
+    ? inspectedClass?.statusCiclo
+    : user?.turma?.statusCiclo;
+  const effectiveLiderancaProvisoria = isGlobalAdminView
+    ? inspectedClass?.liderancaProvisoria
+    : user?.turma?.liderancaProvisoria;
+  const isArchived = effectiveStatusCiclo === 'arquivada';
 
   return (
     <div className="w-full animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -82,33 +93,54 @@ export function ClassAdminPage() {
       </header>
 
       <div className="space-y-8 max-w-4xl">
-        {/* ÁREA 1: Gestão de Convites */}
-        <InviteSection
-          turma={
-            isGlobalAdminView && inspectedClass
-              ? {
-                  codigoConvite: inspectedClass.codigoConvite,
-                  nomeOficial: inspectedClass.nomeOficial || inspectedClass.name,
-                }
-              : undefined
-          }
-        />
+        {isArchived && (
+          <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-start gap-3 text-xs sm:text-sm text-slate-700 dark:text-slate-200 font-medium">
+            <Lock className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+            <span>
+              <strong>Modo somente leitura:</strong> esta turma foi encerrada/arquivada. Novos eventos, links úteis e convites estão bloqueados, mas o histórico permanece disponível.
+            </span>
+          </div>
+        )}
 
-        {/* ÁREA 2: Gestão de Eventos (CRUD) */}
-        <EventManagementSection
-          turmaId={turmaId}
-          turmaNome={
-            isGlobalAdminView
-              ? inspectedClass?.nomeOficial || inspectedClass?.name
-              : user?.turma?.nomeOficial
-          }
-        />
+        {/* ÁREA 1: Gestão de Convites (oculta se arquivada) */}
+        {!isArchived && (
+          <InviteSection
+            turma={
+              isGlobalAdminView && inspectedClass
+                ? {
+                    codigoConvite: inspectedClass.codigoConvite,
+                    nomeOficial: inspectedClass.nomeOficial || inspectedClass.name,
+                  }
+                : undefined
+            }
+          />
+        )}
+
+        {/* ÁREA 2: Gestão de Eventos (CRUD; somente leitura visual se arquivada) */}
+        <div className={isArchived ? 'opacity-80' : undefined}>
+          <EventManagementSection
+            turmaId={turmaId}
+            turmaNome={
+              isGlobalAdminView
+                ? inspectedClass?.nomeOficial || inspectedClass?.name
+                : user?.turma?.nomeOficial
+            }
+          />
+        </div>
 
         {/* ÁREA 3: Gestão de Membros */}
         <MemberManagementSection turmaId={turmaId} />
 
-        {/* ÁREA 4: Gestão de Links Úteis */}
-        <UsefulLinksSection turmaId={turmaId} />
+        {/* ÁREA 4: Gestão de Links Úteis (oculta se arquivada) */}
+        {!isArchived && <UsefulLinksSection turmaId={turmaId} />}
+
+        {/* ÁREA 5: Ciclo Letivo & Virada (rodapé) */}
+        <ClassCycleSection
+          turmaId={turmaId}
+          cicloLetivo={effectiveCicloLetivo}
+          statusCiclo={effectiveStatusCiclo}
+          liderancaProvisoria={effectiveLiderancaProvisoria}
+        />
       </div>
     </div>
   );

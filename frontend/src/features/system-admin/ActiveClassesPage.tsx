@@ -6,19 +6,28 @@ import {
   Eye,
   Trash2,
   Calendar,
+  RefreshCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { StatusCicloTurma } from '@shared/types';
 import { useActiveClasses, useDeleteClass, ActiveClass } from './hooks/useActiveClasses';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
+import { AdminClassCycleModal } from './components/AdminClassCycleModal';
 import { ApiError } from '@/utils/apiError';
 import { getErrorMessage } from '@/utils/errorMessages';
 
 export function ActiveClassesPage() {
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<StatusCicloTurma | ''>('');
+  const [cycleModalClass, setCycleModalClass] = useState<ActiveClass | null>(null);
   const limit = 5;
 
-  const { data: response, isLoading, isError, isPlaceholderData } = useActiveClasses(page, limit);
+  const { data: response, isLoading, isError, isPlaceholderData } = useActiveClasses(
+    page,
+    limit,
+    statusFilter || undefined
+  );
   const deleteMutation = useDeleteClass();
 
   const [classToDelete, setClassToDelete] = useState<ActiveClass | null>(null);
@@ -70,9 +79,25 @@ export function ActiveClassesPage() {
                 </p>
               </div>
             </div>
-            <span className="text-sm text-slate-500 dark:text-slate-400 font-semibold shrink-0">
-              Total: {totalCount}
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <select
+                aria-label="Filtrar turmas por status do ciclo"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value as StatusCicloTurma | '');
+                  setPage(1);
+                }}
+                className="min-w-0 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 [color-scheme:light] dark:[color-scheme:dark] cursor-pointer"
+              >
+                <option value="">Todos os status</option>
+                <option value="ativa">Ativas</option>
+                <option value="aguardando_virada">Em pausa</option>
+                <option value="arquivada">Arquivadas</option>
+              </select>
+              <span className="text-sm text-slate-500 dark:text-slate-400 font-semibold shrink-0">
+                Total: {totalCount}
+              </span>
+            </div>
           </div>
 
           <div
@@ -155,7 +180,32 @@ export function ActiveClassesPage() {
                       <tr key={cls.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/20 transition-colors">
                         <td className="px-6 py-4 font-bold text-slate-900 dark:text-white">
                           <div>
-                            <span>{className}</span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span>{className}</span>
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                {cls.cicloLetivo || '2026'}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                  cls.statusCiclo === 'aguardando_virada'
+                                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
+                                    : cls.statusCiclo === 'arquivada'
+                                      ? 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                                      : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                                }`}
+                              >
+                                {cls.statusCiclo === 'aguardando_virada'
+                                  ? 'Pausa'
+                                  : cls.statusCiclo === 'arquivada'
+                                    ? 'Arquivada'
+                                    : 'Ativa'}
+                              </span>
+                              {cls.liderancaProvisoria && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                                  Provisória
+                                </span>
+                              )}
+                            </div>
                             {cls.codigoConvite && (
                               <span className="block text-xs font-mono text-slate-400 dark:text-slate-500 font-normal mt-0.5">
                                 Código: {cls.codigoConvite}
@@ -184,6 +234,15 @@ export function ActiveClassesPage() {
                         </td>
                         <td className="px-6 py-4 text-right">
                           <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setCycleModalClass(cls)}
+                              className="px-2.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:border-primary/40 border border-slate-200 dark:border-slate-700 rounded-lg flex items-center gap-1.5 cursor-pointer"
+                              title="Gerenciar ciclo e liderança"
+                            >
+                              <RefreshCw className="w-3.5 h-3.5 text-primary" />
+                              <span>Ciclo</span>
+                            </button>
                             <button
                               onClick={() => handleInspectClass(cls)}
                               className="px-3 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 dark:bg-primary dark:hover:bg-primary/90 transition-colors shadow-sm rounded-lg flex items-center gap-2"
@@ -236,6 +295,12 @@ export function ActiveClassesPage() {
           )}
         </div>
       </div>
+
+      <AdminClassCycleModal
+        key={cycleModalClass?.id || 'closed'}
+        turma={cycleModalClass}
+        onClose={() => setCycleModalClass(null)}
+      />
 
       <ConfirmModal
         isOpen={!!classToDelete}

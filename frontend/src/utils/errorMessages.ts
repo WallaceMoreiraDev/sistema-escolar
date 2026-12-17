@@ -27,6 +27,9 @@ export const errorMessages: Record<string, string> = {
   TURMA_REQUIRED: 'A identificação da turma é obrigatória para esta operação.',
   LAST_LEADER_CANNOT_LEAVE: 'Você é o único líder da turma. Promova outro membro a líder antes de sair da turma.',
   USER_ALREADY_WITHOUT_CLASS: 'Você já não pertence a nenhuma turma.',
+  CLASS_ARCHIVED: 'Esta turma foi encerrada/arquivada e está em modo somente leitura.',
+  INVALID_NEW_LEADER: 'O novo líder selecionado precisa ser membro ativo desta turma.',
+  REPORT_ALREADY_PENDING: 'Você já possui um reporte pendente para esta turma.',
 
   // Anexos e Armazenamento
   ATTACHMENT_LIMIT_EXCEEDED: 'O limite total de 5 MB de anexos para esta atividade foi atingido.',

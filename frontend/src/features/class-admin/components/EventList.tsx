@@ -34,6 +34,7 @@ function formatShortDayMonth(isoDate: string): string {
 
 export function EventList({ onEdit, turmaId }: EventListProps) {
   const [page, setPage] = useState(1);
+  const [showArchived, setShowArchived] = useState(false);
   const limit = 5;
 
   const { session } = useAuth();
@@ -43,7 +44,7 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
     isError,
     error,
     isPlaceholderData,
-  } = useAdminClassEvents(page, limit, turmaId);
+  } = useAdminClassEvents(page, limit, turmaId, showArchived);
   const deleteMutation = useDeleteEvent();
 
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
@@ -210,11 +211,25 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
       )}
 
       <div className="glass-card overflow-hidden">
-        <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
+        <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h3 className="text-xl font-bold text-slate-900 dark:text-white">
             Atividades e Eventos Cadastrados
           </h3>
-          <span className="text-sm text-slate-500 font-medium">Total: {total}</span>
+          <div className="flex items-center gap-4">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showArchived}
+                onChange={(e) => {
+                  setShowArchived(e.target.checked);
+                  setPage(1);
+                }}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-primary focus:ring-primary"
+              />
+              <span>Mostrar arquivados</span>
+            </label>
+            <span className="text-sm text-slate-500 font-medium">Total: {total}</span>
+          </div>
         </div>
 
         {isError && (
@@ -315,6 +330,11 @@ export function EventList({ onEdit, turmaId }: EventListProps) {
                               <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
                             )}
                             <span>{event.materia}</span>
+                            {event.arquivadoEm && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                                Arquivado
+                              </span>
+                            )}
                           </button>
                         </td>
                         <td className="px-6 py-4">
