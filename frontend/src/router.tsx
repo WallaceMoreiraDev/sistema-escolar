@@ -46,6 +46,9 @@ const InviteJoinPage = lazyWithRetry(() =>
 const NotificationsPage = lazyWithRetry(() =>
   import('@/features/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
 );
+const GremioManagementPage = lazyWithRetry(() =>
+  import('@/features/gremio/GremioManagementPage').then((m) => ({ default: m.GremioManagementPage }))
+);
 
 const withSuspense = (Component: React.ComponentType, isModal = false) => (
   <Suspense fallback={isModal ? <ModalRouteLoadingSkeleton /> : <RouteLoadingSkeleton />}>
@@ -103,6 +106,10 @@ export const router = createBrowserRouter([
                 element: withSuspense(NoticeModal, true),
               },
             ],
+          },
+          {
+            path: 'mural/gremio/painel',
+            element: withSuspense(GremioManagementPage),
           },
           {
             path: 'minha-turma',
