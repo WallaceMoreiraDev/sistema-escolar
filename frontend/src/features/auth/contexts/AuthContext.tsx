@@ -50,31 +50,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const userId = session?.user?.id ?? null;
 
   /**
-   * Renova o JWT da sessão de forma deduplicada para evitar múltiplos refreshes simultâneos
-   * quando o PWA volta do background ou quando uma requisição recebe 401 por token vencido.
+   * Renova o JWT da sessão de forma deduplicada (single-flight) exclusivamente
+   * quando uma requisição recebe HTTP 401, evitando corrida com `autoRefreshToken`.
    */
-  const refreshSessionSafely = useCallback(async (): Promise<Session | null> => {
-    if (refreshPromiseRef.current) {
-      return refreshPromiseRef.current;
-    }
-
-    refreshPromiseRef.current = (async () => {
-      try {
-        const { data, error: refreshError } = await supabase.auth.refreshSession();
-        if (refreshError || !data.session) {
-          return null;
-        }
-        setSession(data.session);
-        return data.session;
-      } catch {
-        return null;
-      } finally {
-        refreshPromiseRef.current = null;
+  const refreshSessionSafely = useCallback(
+    async (failedToken?: string): Promise<Session | null> => {
+      if (refreshPromiseRef.current) {
+        return refreshPromiseRef.current;
       }
-    })();
 
-    return refreshPromiseRef.current;
-  }, []);
+      refreshPromiseRef.current = (async () => {
+        try {
+          const {
+            data: { session: latestSession },
+          } = await supabase.auth.getSession();
+
+          if (latestSession?.access_token && latestSession.access_token !== failedToken) {
+            setSession(latestSession);
+            return latestSession;
+          }
+
+          const { data, error: refreshError } = await supabase.auth.refreshSession();
+          if (refreshError) {
+            const msg = refreshError.message?.toLowerCase() || '';
+            const isNetworkError =
+              msg.includes('fetch') || msg.includes('network') || msg.includes('timeout');
+            if (isNetworkError) {
+              throw refreshError;
+            }
+            return null;
+          }
+
+          if (!data.session) {
+            return null;
+          }
+
+          setSession(data.session);
+          return data.session;
+        } finally {
+          refreshPromiseRef.current = null;
+        }
+      })();
+
+      return refreshPromiseRef.current;
+    },
+    []
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -111,25 +132,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       subscription.unsubscribe();
     };
   }, []);
-
-  // Revalida o token proativamente quando o PWA volta para primeiro plano após ficar em background
-  useEffect(() => {
-    if (typeof document === 'undefined' || !session?.expires_at) {
-      return;
-    }
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState !== 'visible') return;
-      if (session.expires_at && session.expires_at * 1000 <= Date.now() + 90_000) {
-        void refreshSessionSafely();
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [session?.expires_at, refreshSessionSafely]);
 
   // Hidratação segura do cache offline (IndexedDB) escopada por userId + sincronização contínua com debounce
   useEffect(() => {
@@ -179,23 +181,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   } = useQuery({
     queryKey: ['me', userId],
     queryFn: async () => {
-      let activeToken = session?.access_token ?? '';
-      const expiresAtMs = session?.expires_at ? session.expires_at * 1000 : null;
+      const {
+        data: { session: latestSession },
+      } = await supabase.auth.getSession();
 
-      // Se o token em cache já expirou ou está prestes a expirar (< 60s), renova antes de chamar a API
-      if (!activeToken || (expiresAtMs !== null && expiresAtMs <= Date.now() + 60_000)) {
-        const refreshed = await refreshSessionSafely();
-        if (!refreshed?.access_token) {
-          throw new ApiError('UNAUTHORIZED', 401, undefined, 'Sessão expirada.');
-        }
-        activeToken = refreshed.access_token;
+      const activeToken = latestSession?.access_token || session?.access_token;
+      if (!activeToken) {
+        throw new Error('Sessão em atualização.');
       }
 
       try {
         return await authApi.getMe(activeToken);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
-          const refreshed = await refreshSessionSafely();
+          const refreshed = await refreshSessionSafely(activeToken);
           if (refreshed?.access_token && refreshed.access_token !== activeToken) {
             return await authApi.getMe(refreshed.access_token);
           }
@@ -204,8 +203,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     },
     enabled: !!session?.access_token && !isHydratingOffline,
-    retry: false,
-    staleTime: 1000 * 60 * 5,
+    staleTime: 1000 * 45,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) => (query.state.data && !query.state.data.turma ? 45_000 : false),
+    refetchIntervalInBackground: false,
+    retry: (failureCount, err) => {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        return false;
+      }
+      return failureCount < 2;
+    },
   });
 
   const signOut = useCallback(
