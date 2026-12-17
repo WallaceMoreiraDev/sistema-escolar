@@ -39,6 +39,16 @@ export class UserService {
    */
   async updateSubgrupo(userId: string, subgrupo: SubgrupoTurma): Promise<RawUserWithTurma> {
     try {
+      const profile = await this.repo.getUserProfile(userId);
+      const turma = profile?.turmas
+        ? Array.isArray(profile.turmas)
+          ? profile.turmas[0]
+          : profile.turmas
+        : null;
+      if (turma?.id) {
+        await this.repo.assertTurmaNotArchived(turma.id);
+      }
+
       return await this.repo.updateSubgrupo(userId, subgrupo);
     } catch (error) {
       if (error instanceof AppError) {

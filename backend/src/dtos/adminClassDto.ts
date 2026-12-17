@@ -5,6 +5,7 @@ import {
   AnoTurma,
   TurnoTurma,
   PedidoStatus,
+  StatusCicloTurma,
 } from '@shared/types/class.types';
 
 
@@ -99,6 +100,11 @@ export class ActiveClassDTOConverter {
       localSala: raw.local_sala,
       dataCriacao,
       activeMembers,
+      cicloLetivo: raw.ciclo_letivo ?? '2026',
+      statusCiclo: (raw.status_ciclo as StatusCicloTurma) || 'ativa',
+      liderancaProvisoria: Boolean(raw.lideranca_provisoria),
+      viradaEm: raw.virada_em ?? null,
+      subgrupoCicloVersao: raw.subgrupo_ciclo_versao ?? 1,
       // Campos opcionais de conveniência/compatibilidade
       name: raw.nome_oficial,
       shift: raw.turno as TurnoTurma,

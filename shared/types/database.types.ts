@@ -257,19 +257,12 @@ export type Database = {
           meta_arrecadada_mes?: number
           updated_at?: string | null
         }
-        Relationships: [
-          {
-            foreignKeyName: "avisos_gerais_gremio_id_fkey"
-            columns: ["gremio_id"]
-            isOneToOne: false
-            referencedRelation: "gremios"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
       eventos: {
         Row: {
           anexo_url: string | null
+          arquivado_em: string | null
           categoria: Database["public"]["Enums"]["evento_categoria"]
           created_at: string | null
           criado_por: string | null
@@ -285,6 +278,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           anexo_url?: string | null
+          arquivado_em?: string | null
           categoria: Database["public"]["Enums"]["evento_categoria"]
           created_at?: string | null
           criado_por?: string | null
@@ -299,6 +293,7 @@ export type Database = {
         }
         Update: {
           anexo_url?: string | null
+          arquivado_em?: string | null
           categoria?: Database["public"]["Enums"]["evento_categoria"]
           created_at?: string | null
           criado_por?: string | null
@@ -325,6 +320,58 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "turmas"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      eventos_anexos: {
+        Row: {
+          created_at: string
+          criado_por: string | null
+          evento_id: string
+          id: string
+          mime_type: string
+          nome_arquivo: string
+          storage_path: string
+          tamanho_bytes: number
+          turma_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          criado_por?: string | null
+          evento_id: string
+          id?: string
+          mime_type: string
+          nome_arquivo: string
+          storage_path: string
+          tamanho_bytes: number
+          turma_id: string
+        }
+        Update: {
+          created_at?: string
+          criado_por?: string | null
+          evento_id?: string
+          id?: string
+          mime_type?: string
+          nome_arquivo?: string
+          storage_path?: string
+          tamanho_bytes?: number
+          turma_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "eventos_anexos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_eventos_anexos_evento_turma"
+            columns: ["evento_id", "turma_id"]
+            isOneToOne: false
+            referencedRelation: "eventos"
+            referencedColumns: ["id", "turma_id"]
           },
         ]
       }
@@ -501,58 +548,6 @@ export type Database = {
           },
         ]
       }
-      eventos_anexos: {
-        Row: {
-          created_at: string
-          criado_por: string | null
-          evento_id: string
-          id: string
-          mime_type: string
-          nome_arquivo: string
-          storage_path: string
-          tamanho_bytes: number
-          turma_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          criado_por?: string | null
-          evento_id: string
-          id?: string
-          mime_type: string
-          nome_arquivo: string
-          storage_path: string
-          tamanho_bytes: number
-          turma_id: string
-        }
-        Update: {
-          created_at?: string
-          criado_por?: string | null
-          evento_id?: string
-          id?: string
-          mime_type?: string
-          nome_arquivo?: string
-          storage_path?: string
-          tamanho_bytes?: number
-          turma_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "eventos_anexos_criado_por_fkey"
-            columns: ["criado_por"]
-            isOneToOne: false
-            referencedRelation: "usuarios"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_eventos_anexos_evento_turma"
-            columns: ["evento_id", "turma_id"]
-            isOneToOne: false
-            referencedRelation: "eventos"
-            referencedColumns: ["id", "turma_id"]
-          },
-        ]
-      }
       links_uteis: {
         Row: {
           created_at: string | null
@@ -592,6 +587,58 @@ export type Database = {
             columns: ["turma_id"]
             isOneToOne: false
             referencedRelation: "turmas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      logs_seguranca_sistema: {
+        Row: {
+          created_at: string
+          id: string
+          motivo: string
+          recurso: string
+          tipo: string
+          turma_id: string | null
+          turma_nome: string | null
+          user_id: string | null
+          usuario_nome: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          motivo?: string
+          recurso?: string
+          tipo: string
+          turma_id?: string | null
+          turma_nome?: string | null
+          user_id?: string | null
+          usuario_nome?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          motivo?: string
+          recurso?: string
+          tipo?: string
+          turma_id?: string | null
+          turma_nome?: string | null
+          user_id?: string | null
+          usuario_nome?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "logs_seguranca_sistema_turma_id_fkey"
+            columns: ["turma_id"]
+            isOneToOne: false
+            referencedRelation: "turmas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logs_seguranca_sistema_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
             referencedColumns: ["id"]
           },
         ]
@@ -668,6 +715,48 @@ export type Database = {
           },
         ]
       }
+      notificacoes_usuario: {
+        Row: {
+          created_at: string
+          id: string
+          lida_em: string | null
+          mensagem: string
+          tipo: string
+          titulo: string
+          url_destino: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          lida_em?: string | null
+          mensagem: string
+          tipo: string
+          titulo: string
+          url_destino?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lida_em?: string | null
+          mensagem?: string
+          tipo?: string
+          titulo?: string
+          url_destino?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notificacoes_usuario_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pedidos_turma: {
         Row: {
           ano: Database["public"]["Enums"]["ano_type"]
@@ -707,91 +796,6 @@ export type Database = {
           {
             foreignKeyName: "pedidos_turma_usuario_id_fkey"
             columns: ["usuario_id"]
-            isOneToOne: false
-            referencedRelation: "usuarios"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      logs_seguranca_sistema: {
-        Row: {
-          created_at: string
-          id: string
-          motivo: string
-          recurso: string
-          tipo: string
-          turma_id: string | null
-          turma_nome: string | null
-          user_id: string | null
-          usuario_nome: string
-        }
-        Insert: {
-          created_at?: string
-          id?: string
-          motivo?: string
-          recurso?: string
-          tipo: string
-          turma_id?: string | null
-          turma_nome?: string | null
-          user_id?: string | null
-          usuario_nome?: string
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          motivo?: string
-          recurso?: string
-          tipo?: string
-          turma_id?: string | null
-          turma_nome?: string | null
-          user_id?: string | null
-          usuario_nome?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "avisos_gerais_gremio_id_fkey"
-            columns: ["gremio_id"]
-            isOneToOne: false
-            referencedRelation: "gremios"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      notificacoes_usuario: {
-        Row: {
-          created_at: string
-          id: string
-          lida_em: string | null
-          mensagem: string
-          tipo: string
-          titulo: string
-          url_destino: string
-          user_id: string
-        }
-        Insert: {
-          created_at?: string
-          id?: string
-          lida_em?: string | null
-          mensagem: string
-          tipo: string
-          titulo: string
-          url_destino?: string
-          user_id: string
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          lida_em?: string | null
-          mensagem?: string
-          tipo?: string
-          titulo?: string
-          url_destino?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "notificacoes_usuario_user_id_fkey"
-            columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "usuarios"
             referencedColumns: ["id"]
@@ -869,12 +873,106 @@ export type Database = {
           id?: string
           storage_path?: string
         }
+        Relationships: []
+      }
+      turma_ciclo_auditoria: {
+        Row: {
+          acao: string
+          ator_id: string | null
+          created_at: string
+          id: string
+          resumo: NonNullable<Json>
+          turma_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          acao: string
+          ator_id?: string | null
+          created_at?: string
+          id?: string
+          resumo?: NonNullable<Json>
+          turma_id: string
+        }
+        Update: {
+          acao?: string
+          ator_id?: string | null
+          created_at?: string
+          id?: string
+          resumo?: NonNullable<Json>
+          turma_id?: string
+        }
         Relationships: [
           {
-            foreignKeyName: "avisos_gerais_gremio_id_fkey"
-            columns: ["gremio_id"]
+            foreignKeyName: "turma_ciclo_auditoria_ator_id_fkey"
+            columns: ["ator_id"]
             isOneToOne: false
-            referencedRelation: "gremios"
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "turma_ciclo_auditoria_turma_id_fkey"
+            columns: ["turma_id"]
+            isOneToOne: false
+            referencedRelation: "turmas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      turma_reportes_ciclo: {
+        Row: {
+          autor_id: string
+          created_at: string
+          detalhes: string | null
+          id: string
+          motivo: string
+          resolvido_em: string | null
+          resolvido_por: string | null
+          status: string
+          turma_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          autor_id: string
+          created_at?: string
+          detalhes?: string | null
+          id?: string
+          motivo: string
+          resolvido_em?: string | null
+          resolvido_por?: string | null
+          status?: string
+          turma_id: string
+        }
+        Update: {
+          autor_id?: string
+          created_at?: string
+          detalhes?: string | null
+          id?: string
+          motivo?: string
+          resolvido_em?: string | null
+          resolvido_por?: string | null
+          status?: string
+          turma_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "turma_reportes_ciclo_autor_id_fkey"
+            columns: ["autor_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "turma_reportes_ciclo_resolvido_por_fkey"
+            columns: ["resolvido_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "turma_reportes_ciclo_turma_id_fkey"
+            columns: ["turma_id"]
+            isOneToOne: false
+            referencedRelation: "turmas"
             referencedColumns: ["id"]
           },
         ]
@@ -882,44 +980,51 @@ export type Database = {
       turmas: {
         Row: {
           ano: Database["public"]["Enums"]["ano_type"]
+          ciclo_letivo: string
           codigo_convite: string
           curso: string
           data_criacao: string | null
           id: string
+          lideranca_provisoria: boolean
           local_sala: string | null
           nome_oficial: string
+          status_ciclo: string
+          subgrupo_ciclo_versao: number
           turno: Database["public"]["Enums"]["turno_type"]
+          virada_em: string | null
         }
         ComputedFields: never
         Insert: {
           ano: Database["public"]["Enums"]["ano_type"]
+          ciclo_letivo?: string
           codigo_convite: string
           curso: string
           data_criacao?: string | null
           id?: string
+          lideranca_provisoria?: boolean
           local_sala?: string | null
           nome_oficial: string
+          status_ciclo?: string
+          subgrupo_ciclo_versao?: number
           turno: Database["public"]["Enums"]["turno_type"]
+          virada_em?: string | null
         }
         Update: {
           ano?: Database["public"]["Enums"]["ano_type"]
+          ciclo_letivo?: string
           codigo_convite?: string
           curso?: string
           data_criacao?: string | null
           id?: string
+          lideranca_provisoria?: boolean
           local_sala?: string | null
           nome_oficial?: string
+          status_ciclo?: string
+          subgrupo_ciclo_versao?: number
           turno?: Database["public"]["Enums"]["turno_type"]
+          virada_em?: string | null
         }
-        Relationships: [
-          {
-            foreignKeyName: "avisos_gerais_gremio_id_fkey"
-            columns: ["gremio_id"]
-            isOneToOne: false
-            referencedRelation: "gremios"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
       usuario_tarefas_concluidas: {
         Row: {
@@ -963,6 +1068,7 @@ export type Database = {
           nome: string
           onboarding_concluido: boolean
           role: Database["public"]["Enums"]["user_role"] | null
+          subgrupo_confirmado_versao: number
           subgrupo_turma: string
           termos_aceitos_em: string | null
           turma_id: string | null
@@ -975,6 +1081,7 @@ export type Database = {
           nome: string
           onboarding_concluido?: boolean
           role?: Database["public"]["Enums"]["user_role"] | null
+          subgrupo_confirmado_versao?: number
           subgrupo_turma?: string
           termos_aceitos_em?: string | null
           turma_id?: string | null
@@ -986,6 +1093,7 @@ export type Database = {
           nome?: string
           onboarding_concluido?: boolean
           role?: Database["public"]["Enums"]["user_role"] | null
+          subgrupo_confirmado_versao?: number
           subgrupo_turma?: string
           termos_aceitos_em?: string | null
           turma_id?: string | null
@@ -1013,6 +1121,10 @@ export type Database = {
         }
         Returns: string
       }
+      atualizar_status_ciclo_turma: {
+        Args: { p_status_ciclo: string; p_turma_id: string }
+        Returns: Json
+      }
       buscar_subscriptions_aviso_geral: {
         Args: { p_autor_id?: string }
         Returns: {
@@ -1037,6 +1149,14 @@ export type Database = {
           p256dh: string
           subscription_id: string
           user_id: string
+        }[]
+      }
+      buscar_usuarios_para_gremio: {
+        Args: { p_termo: string }
+        Returns: {
+          id: string
+          nome: string
+          turma_nome: string
         }[]
       }
       criar_notificacoes_inbox_evento: {
@@ -1065,34 +1185,23 @@ export type Database = {
         Args: { p_codigo_convite: string }
         Returns: Json
       }
-      buscar_usuarios_para_gremio: {
-        Args: { p_termo: string }
-        Returns: {
-          id: string
-          nome: string
-          turma_nome: string | null
-        }[]
-      }
       excluir_turma: { Args: { p_turma_id: string }; Returns: undefined }
-      expurgar_notificacoes_antigas: { Args: never; Returns: number }
-      obter_crescimento_admin: {
+      executar_virada_ciclo_turma: {
         Args: {
-          p_end_date: string
-          p_start_date: string
-          p_turma_id?: string
+          p_ciclo_letivo: string
+          p_data_corte_arquivamento?: string
+          p_gerar_novo_codigo?: boolean
+          p_lider_anterior_id?: string
+          p_local_sala?: string
+          p_modo_lideranca?: string
+          p_nome_oficial: string
+          p_novo_lider_id?: string
+          p_pedir_reconfirmacao_subgrupo?: boolean
+          p_remover_link_ids?: string[]
+          p_turma_id: string
+          p_turno: Database["public"]["Enums"]["turno_type"]
         }
         Returns: Json
-      }
-      obter_resumo_storage_sistema: { Args: never; Returns: Json }
-      registrar_incidente_seguranca: {
-        Args: {
-          p_motivo?: string
-          p_recurso?: string
-          p_tipo: string
-          p_turma_id?: string
-          p_user_id: string
-        }
-        Returns: undefined
       }
       expulsar_membro_turma: {
         Args: { p_membro_id: string }
@@ -1111,10 +1220,22 @@ export type Database = {
           storage_path: string
         }[]
       }
+      expurgar_notificacoes_antigas: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       get_my_turma_id: { Args: Record<PropertyKey, never>; Returns: string }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_lider: { Args: Record<PropertyKey, never>; Returns: boolean }
+      obter_crescimento_admin: {
+        Args: { p_end_date: string; p_start_date: string; p_turma_id?: string }
+        Returns: Json
+      }
       obter_estatisticas_admin: { Args: { p_turma_id?: string }; Returns: Json }
+      obter_resumo_storage_sistema: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       promover_membro_lider: {
         Args: { p_membro_id: string }
         Returns: undefined
@@ -1122,6 +1243,28 @@ export type Database = {
       rebaixar_lider_membro: {
         Args: { p_membro_id: string }
         Returns: undefined
+      }
+      reconfirmar_subgrupo_ciclo: {
+        Args: { p_subgrupo: string }
+        Returns: Json
+      }
+      registrar_incidente_seguranca: {
+        Args: {
+          p_motivo?: string
+          p_recurso?: string
+          p_tipo: string
+          p_turma_id?: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      restaurar_eventos_arquivados: {
+        Args: {
+          p_arquivado_em?: string
+          p_evento_ids?: string[]
+          p_turma_id: string
+        }
+        Returns: Json
       }
       sair_da_turma: { Args: Record<PropertyKey, never>; Returns: undefined }
       upsert_push_subscription: {

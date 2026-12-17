@@ -133,17 +133,24 @@ export class AdminClassRepository {
    */
   async listActiveClasses(
     page: number,
-    limit: number
+    limit: number,
+    statusCiclo?: 'ativa' | 'aguardando_virada' | 'arquivada'
   ): Promise<{ classes: RawActiveClass[]; total: number }> {
     const from = (page - 1) * limit;
     const to = from + limit - 1;
 
-    const { data, count, error } = await this.supabase
+    let query = this.supabase
       .from('turmas')
       .select(
-        'id, nome_oficial, codigo_convite, ano, curso, turno, local_sala, data_criacao, usuarios(count)',
+        'id, nome_oficial, codigo_convite, ano, curso, turno, local_sala, data_criacao, ciclo_letivo, status_ciclo, lideranca_provisoria, virada_em, subgrupo_ciclo_versao, usuarios(count)',
         { count: 'exact' }
-      )
+      );
+
+    if (statusCiclo) {
+      query = query.eq('status_ciclo', statusCiclo);
+    }
+
+    const { data, count, error } = await query
       .order('data_criacao', { ascending: false })
       .range(from, to);
 
@@ -178,7 +185,7 @@ export class AdminClassRepository {
     const { data, error } = await this.supabase
       .from('turmas')
       .select(
-        'id, nome_oficial, codigo_convite, ano, curso, turno, local_sala, data_criacao, usuarios(count)'
+        'id, nome_oficial, codigo_convite, ano, curso, turno, local_sala, data_criacao, ciclo_letivo, status_ciclo, lideranca_provisoria, virada_em, subgrupo_ciclo_versao, usuarios(count)'
       )
       .eq('id', classId)
       .maybeSingle();

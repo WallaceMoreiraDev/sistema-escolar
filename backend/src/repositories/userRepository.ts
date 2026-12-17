@@ -2,6 +2,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '@shared/types/database.types';
 import { SubgrupoTurma } from '@shared/types/user.types';
 import { RawUserWithTurma } from '../dtos/userDto';
+import { assertClassNotArchived } from '../utils/classStatusGuard';
 
 export class UserRepository {
   private static readonly USER_SELECT_FIELDS = `
@@ -12,6 +13,7 @@ export class UserRepository {
     onboarding_concluido,
     termos_aceitos_em,
     subgrupo_turma,
+    subgrupo_confirmado_versao,
     turmas (
       id,
       nome_oficial,
@@ -19,7 +21,12 @@ export class UserRepository {
       ano,
       curso,
       turno,
-      local_sala
+      local_sala,
+      ciclo_letivo,
+      status_ciclo,
+      lideranca_provisoria,
+      virada_em,
+      subgrupo_ciclo_versao
     )
   `;
 
@@ -90,5 +97,12 @@ export class UserRepository {
     }
 
     return data as RawUserWithTurma;
+  }
+
+  /**
+   * Garante que a turma não esteja arquivada (somente leitura) antes de mutações.
+   */
+  async assertTurmaNotArchived(turmaId: string): Promise<void> {
+    await assertClassNotArchived(this.supabase, turmaId);
   }
 }

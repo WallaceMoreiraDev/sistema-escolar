@@ -23,6 +23,7 @@ export class EventRepository {
     anexo_url,
     links,
     grupo_destinatario,
+    arquivado_em,
     criado_por,
     created_at,
     eventos_anexos (
@@ -52,19 +53,25 @@ export class EventRepository {
   async findEventsByPeriod(
     turmaId: string,
     startDate: string,
-    endDate: string
+    endDate: string,
+    incluirArquivados = false
   ): Promise<RawEventWithAttachments[]> {
     const startIso = new Date(startDate).toISOString();
     const endIso = new Date(endDate).toISOString();
 
-    const { data, error } = await this.supabase
+    let query = this.supabase
       .from('eventos')
       .select(EventRepository.EVENT_SELECT_FIELDS)
       .eq('turma_id', turmaId)
       .or(
         `and(data_hora_limite.gte.${startIso},data_hora_limite.lte.${endIso}),and(data_referencia.not.is.null,data_referencia.lte.${endIso},data_hora_limite.gte.${startIso})`
-      )
-      .order('data_hora_limite', { ascending: true });
+      );
+
+    if (!incluirArquivados) {
+      query = query.is('arquivado_em', null);
+    }
+
+    const { data, error } = await query.order('data_hora_limite', { ascending: true });
 
     if (error) {
       throw error;
@@ -81,15 +88,22 @@ export class EventRepository {
   async listAllPaginated(
     turmaId: string,
     page: number,
-    limit: number
+    limit: number,
+    incluirArquivados = false
   ): Promise<{ events: RawEventWithAttachments[]; total: number }> {
     const from = (page - 1) * limit;
     const to = from + limit - 1;
 
-    const { data, count, error } = await this.supabase
+    let query = this.supabase
       .from('eventos')
       .select(EventRepository.EVENT_SELECT_FIELDS, { count: 'exact' })
-      .eq('turma_id', turmaId)
+      .eq('turma_id', turmaId);
+
+    if (!incluirArquivados) {
+      query = query.is('arquivado_em', null);
+    }
+
+    const { data, count, error } = await query
       .order('data_hora_limite', { ascending: false })
       .range(from, to);
 

@@ -16,6 +16,7 @@ export interface ApiResponse<T> {
   data: T;
   meta?: {
     pagination?: PaginationMeta;
+    totalPendentes?: number;
   };
 }
 

@@ -168,6 +168,10 @@ export const listEventsQuerySchema = z
       .string()
       .uuid('turmaId deve ser um UUID válido.')
       .optional(),
+    incluirArquivados: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((val) => val === 'true'),
   })
   .refine(
     (data) => new Date(data.endDate).getTime() >= new Date(data.startDate).getTime(),
@@ -200,6 +204,10 @@ export const listAdminEventsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(20).default(5),
   turmaId: z.string().uuid('ID da turma deve ser um UUID válido.').optional(),
+  incluirArquivados: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((val) => val === 'true'),
 });
 
 export type ListAdminEventsQuery = z.infer<typeof listAdminEventsQuerySchema>;

@@ -1,5 +1,5 @@
 import { Database } from './database.types';
-import { AnoTurma, TurnoTurma } from './class.types';
+import { AnoTurma, StatusCicloTurma, TurnoTurma } from './class.types';
 
 export type UserRole = NonNullable<Database['public']['Enums']['user_role']>;
 
@@ -16,6 +16,11 @@ export interface TurmaSummaryDTO {
   curso?: string | null;
   turno?: TurnoTurma | null;
   localSala?: string | null;
+  cicloLetivo?: string;
+  statusCiclo?: StatusCicloTurma;
+  liderancaProvisoria?: boolean;
+  viradaEm?: string | null;
+  subgrupoCicloVersao?: number;
 }
 
 /**
@@ -30,6 +35,7 @@ export interface UserProfileDTO {
   onboardingConcluido: boolean;
   termosAceitosEm?: string | null;
   subgrupoTurma: SubgrupoTurma;
+  subgrupoConfirmadoVersao?: number;
   turma: TurmaSummaryDTO | null;
 }
 

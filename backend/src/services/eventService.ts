@@ -61,7 +61,12 @@ export class EventService {
       );
     }
 
-    return this.eventRepo.findEventsByPeriod(turmaId, query.startDate, query.endDate);
+    return this.eventRepo.findEventsByPeriod(
+      turmaId,
+      query.startDate,
+      query.endDate,
+      Boolean(query.incluirArquivados)
+    );
   }
 
   /**
@@ -172,7 +177,12 @@ export class EventService {
     const page = query.page ?? 1;
     const limit = query.limit ?? 5;
 
-    const { events, total } = await this.eventRepo.listAllPaginated(turmaId, page, limit);
+    const { events, total } = await this.eventRepo.listAllPaginated(
+      turmaId,
+      page,
+      limit,
+      Boolean(query.incluirArquivados)
+    );
     const totalPages = Math.ceil(total / limit) || 1;
 
     return {
@@ -251,6 +261,8 @@ export class EventService {
       );
     }
 
+    await this.userRepo.assertTurmaNotArchived(turmaId);
+
     // Trava anti-spam: máximo 20 eventos em 24h por turma (ADMIN isento)
     if (!isAdmin) {
       const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -318,6 +330,8 @@ export class EventService {
       }
     }
 
+    await this.userRepo.assertTurmaNotArchived(existing.turma_id);
+
     // Validação de consistência temporal contra o estado atual no banco
     const effectiveRef =
       payload.dataReferencia !== undefined ? payload.dataReferencia : existing.data_referencia;
@@ -382,6 +396,8 @@ export class EventService {
         );
       }
     }
+
+    await this.userRepo.assertTurmaNotArchived(existing.turma_id);
 
     // Busca anexos físicos associados para remoção no storage
     const attachments = await this.eventRepo.findAttachmentsByEventId(eventId);
@@ -464,6 +480,8 @@ export class EventService {
         );
       }
     }
+
+    await this.userRepo.assertTurmaNotArchived(event.turma_id);
 
     // Pipeline completo de segurança: tamanho, allowlist MIME, extensão e Magic Bytes
     const validated = validateAttachmentSecurity(file);
@@ -568,6 +586,8 @@ export class EventService {
         );
       }
     }
+
+    await this.userRepo.assertTurmaNotArchived(event.turma_id);
 
     // Remove do storage e em seguida remove da tabela
     await this.eventRepo.removeStorageFiles([attachment.storage_path]);

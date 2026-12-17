@@ -9,6 +9,7 @@ export type WebPushNotificationType =
   | 'NOVA_ATIVIDADE'
   | 'AVISO_GERAL'
   | 'LEMBRETE_VESPERA'
+  | 'SISTEMA'
   | 'TESTE';
 
 /**

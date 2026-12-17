@@ -159,12 +159,13 @@ export class AdminClassService {
    */
   async listActiveClasses(
     page: number,
-    limit: number = 5
+    limit: number = 5,
+    statusCiclo?: 'ativa' | 'aguardando_virada' | 'arquivada'
   ): Promise<{ classes: RawActiveClass[]; pagination: PaginationMeta }> {
     const safePage = page > 0 ? page : 1;
     const safeLimit = limit > 0 && limit <= 50 ? limit : 5;
 
-    const { classes, total } = await this.repo.listActiveClasses(safePage, safeLimit);
+    const { classes, total } = await this.repo.listActiveClasses(safePage, safeLimit, statusCiclo);
     const totalPages = total > 0 ? Math.ceil(total / safeLimit) : 1;
 
     return {
