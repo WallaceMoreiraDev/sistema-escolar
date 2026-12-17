@@ -47,6 +47,7 @@ function buildPrintableReportHtml(params: {
 }): string {
   const { stats, growth, periodLabel, turmaLabel, generatedAt, logoUrl } = params;
   const { resumo, porTurma } = stats;
+  const isFilteredByClass = turmaLabel !== 'Todas as Turmas (Global)';
 
   const growthSection = growth
     ? `
@@ -54,9 +55,9 @@ function buildPrintableReportHtml(params: {
         <h2>Movimentação no Período (${escapeHtml(periodLabel)})</h2>
         <div class="grid-5">
           <div class="mini-card"><span>Novos Usuários</span><strong>+${growth.totais.novosUsuarios}</strong></div>
-          <div class="mini-card"><span>Atividades Criadas</span><strong>${growth.totais.novosEventos}</strong></div>
-          <div class="mini-card"><span>Tarefas Concluídas</span><strong>${growth.totais.tarefasConcluidas}</strong></div>
-          <div class="mini-card"><span>Avisos no Mural</span><strong>${growth.totais.novosAvisosMural}</strong></div>
+          <div class="mini-card"><span>Eventos Criados</span><strong>${growth.totais.novosEventos}</strong></div>
+          <div class="mini-card"><span>Conclusões (período)</span><strong>${growth.totais.tarefasConcluidas}</strong></div>
+          <div class="mini-card"><span>Avisos no Mural${isFilteredByClass ? ' (Global)' : ''}</span><strong>${growth.totais.novosAvisosMural}</strong></div>
           <div class="mini-card"><span>Bloqueios Segurança</span><strong>${growth.totais.bloqueiosSeguranca}</strong></div>
         </div>
       </section>
@@ -202,7 +203,7 @@ function buildPrintableReportHtml(params: {
       <div class="card">
         <span>Ativos (7 dias)</span>
         <strong>${resumo.ativos7d}</strong>
-        <small>${formatPercent(resumo.ativos7d, resumo.vinculadosTurma)}% da base ativa</small>
+        <small>${formatPercent(resumo.ativos7d, resumo.vinculadosTurma)}% de ${resumo.vinculadosTurma} • 30d: ${resumo.ativos30d ?? '—'}</small>
       </div>
       <div class="card">
         <span>Checklist Escolar</span>
@@ -245,6 +246,7 @@ export function InstitutionalReportModal({
   if (!isOpen || !stats) return null;
 
   const { resumo, porTurma } = stats;
+  const isFilteredByClass = turmaLabel !== 'Todas as Turmas (Global)';
   const generatedAt = formatDateTimeBRT(new Date());
 
   const loadLogoAsDataUrl = async (): Promise<string | null> => {
@@ -636,7 +638,8 @@ export function InstitutionalReportModal({
                 <p className="text-xs font-semibold text-muted-foreground">Ativos (7 dias)</p>
                 <p className="text-2xl font-extrabold text-foreground mt-1">{resumo.ativos7d}</p>
                 <p className="text-[11px] text-muted-foreground mt-0.5">
-                  {formatPercent(resumo.ativos7d, resumo.vinculadosTurma)}% da base ativa
+                  {formatPercent(resumo.ativos7d, resumo.vinculadosTurma)}% de {resumo.vinculadosTurma}{' '}
+                  • 30d: {resumo.ativos30d ?? '—'}
                 </p>
               </div>
 
@@ -675,19 +678,23 @@ export function InstitutionalReportModal({
                   </p>
                 </div>
                 <div className="p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60">
-                  <p className="text-[11px] font-semibold text-muted-foreground">Atividades</p>
+                  <p className="text-[11px] font-semibold text-muted-foreground">Eventos</p>
                   <p className="text-xl font-extrabold text-foreground mt-1">
                     {growth.totais.novosEventos}
                   </p>
                 </div>
                 <div className="p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60">
-                  <p className="text-[11px] font-semibold text-muted-foreground">Conclusões</p>
+                  <p className="text-[11px] font-semibold text-muted-foreground">
+                    Conclusões (período)
+                  </p>
                   <p className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
                     {growth.totais.tarefasConcluidas}
                   </p>
                 </div>
                 <div className="p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60">
-                  <p className="text-[11px] font-semibold text-muted-foreground">Avisos Mural</p>
+                  <p className="text-[11px] font-semibold text-muted-foreground">
+                    Avisos Mural{isFilteredByClass ? ' (Global)' : ''}
+                  </p>
                   <p className="text-xl font-extrabold text-foreground mt-1">
                     {growth.totais.novosAvisosMural}
                   </p>
