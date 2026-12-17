@@ -17,7 +17,6 @@ import { GremioProfileDTO, NoticeDTO } from '@shared/types';
 import { useNotices } from '@/features/mural/hooks/useNotices';
 import { getNoticeTypeConfig, getSenderIcon } from '@/features/mural/utils/noticeUtils';
 import { getGremioTheme } from '../utils/gremioTheme';
-import { GremioManagementModal } from './GremioManagementModal';
 
 interface GremioSpaceTabProps {
   gremio: GremioProfileDTO;
@@ -33,7 +32,6 @@ function getInitials(name: string): string {
 export function GremioSpaceTab({ gremio }: GremioSpaceTabProps) {
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
-  const [isManageOpen, setIsManageOpen] = useState(false);
 
   const theme = getGremioTheme(gremio.temaCor);
 
@@ -161,7 +159,7 @@ export function GremioSpaceTab({ gremio }: GremioSpaceTabProps) {
           {canManage && (
             <button
               type="button"
-              onClick={() => setIsManageOpen(true)}
+              onClick={() => navigate('/app/mural/gremio/painel')}
               className={`px-5 py-3 rounded-2xl text-xs sm:text-sm font-bold shadow-lg hover:scale-105 active:scale-95 transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer ${theme.buttonClass}`}
             >
               <Settings2 className="w-4 h-4" />
@@ -426,12 +424,6 @@ export function GremioSpaceTab({ gremio }: GremioSpaceTabProps) {
           </div>
         )}
       </section>
-
-      <GremioManagementModal
-        isOpen={isManageOpen}
-        onClose={() => setIsManageOpen(false)}
-        gremio={gremio}
-      />
     </div>
   );
 }

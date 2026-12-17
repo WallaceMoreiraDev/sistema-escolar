@@ -162,6 +162,17 @@ export function GremioAdminSection() {
             <span>Abrir Espaço</span>
           </button>
 
+          {gremio.ativo && (
+            <button
+              type="button"
+              onClick={() => navigate('/app/mural/gremio/painel')}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-foreground hover:border-primary/40 transition-colors cursor-pointer"
+            >
+              <Shield className="w-3.5 h-3.5 text-primary" />
+              <span>Abrir Painel do Grêmio</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleToggleActive}

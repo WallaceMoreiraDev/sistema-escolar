@@ -75,7 +75,8 @@ export function Sidebar({
   unreadInboxCount,
 }: SidebarProps) {
   const location = useLocation();
-  const isActive = (path: string) => location.pathname === path;
+  const isActive = (path: string) =>
+    location.pathname === path || location.pathname.startsWith(`${path}/`);
   const { user } = useAuth();
 
   const userName = user?.nome || 'Aluno';
@@ -245,7 +246,8 @@ export function MobileNav({
   setIsDrawerOpen,
 }: MobileNavProps) {
   const location = useLocation();
-  const isActive = (path: string) => location.pathname === path;
+  const isActive = (path: string) =>
+    location.pathname === path || location.pathname.startsWith(`${path}/`);
   const { user } = useAuth();
 
   const userName = user?.nome || 'Aluno';
