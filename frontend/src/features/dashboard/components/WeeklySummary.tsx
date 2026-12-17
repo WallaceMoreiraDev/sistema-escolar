@@ -3,6 +3,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useClassEvents } from '../../class-admin/hooks/useClassEvents';
 import { useAuth } from '../../auth/contexts/AuthContext';
 import { EventCheckbox } from '../../calendar/components/EventCheckbox';
+import {
+  ClassCyclePauseCard,
+  ClassCycleStatusBanner,
+} from '../../calendar/components/ClassCycleStatusBanner';
+import { ReportCycleIssueModal } from '../../calendar/components/ReportCycleIssueModal';
 import { CheckCircle2, Clock } from 'lucide-react';
 import type { EventDTO } from '@shared/types';
 
@@ -55,6 +60,7 @@ export function WeeklySummary() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [page, setPage] = useState(1);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const limit = 5;
 
   // Cálculo rigoroso dos próximos 5 dias letivos
@@ -243,6 +249,12 @@ export function WeeklySummary() {
 
   return (
     <div className="lg:col-span-2 space-y-6">
+      <ClassCycleStatusBanner
+        hasEventsInPeriod={paginatedEvents.length > 0}
+        showPushCta={false}
+        onOpenReport={() => setIsReportModalOpen(true)}
+      />
+
       <div className="flex items-center justify-between">
         <h3 className="text-xl font-bold text-slate-900 dark:text-white">
           Próximos 5 Dias Letivos
@@ -271,9 +283,13 @@ export function WeeklySummary() {
             </div>
           ))
         ) : paginatedEvents.length === 0 ? (
-          <div className="p-8 text-center text-slate-500 glass-card rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 font-medium">
-            Nenhum evento letivo para os próximos 5 dias úteis.
-          </div>
+          user?.turma?.statusCiclo === 'aguardando_virada' ? (
+            <ClassCyclePauseCard showPushCta={false} />
+          ) : (
+            <div className="p-8 text-center text-slate-500 glass-card rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 font-medium">
+              Nenhum evento letivo para os próximos 5 dias úteis.
+            </div>
+          )
         ) : (
           paginatedEvents.map(({ event, showInProgressBadge, dueDayMonth }) => {
             const styles = getEventStyles(event.categoria);
@@ -357,7 +373,11 @@ export function WeeklySummary() {
                 </div>
 
                 <div className="shrink-0 pl-1">
-                  <EventCheckbox eventId={event.id} concluida={event.concluida} />
+                  <EventCheckbox
+                    eventId={event.id}
+                    concluida={event.concluida}
+                    archived={Boolean(event.arquivadoEm)}
+                  />
                 </div>
               </div>
             );
@@ -392,6 +412,10 @@ export function WeeklySummary() {
           </button>
         </div>
       )}
+      <ReportCycleIssueModal
+        isOpen={isReportModalOpen}
+        onClose={() => setIsReportModalOpen(false)}
+      />
     </div>
   );
 }

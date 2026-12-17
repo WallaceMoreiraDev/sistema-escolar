@@ -45,7 +45,8 @@ export function useAdminClassEvents(
 export function useClassEvents(
   startDate?: string,
   endDate?: string,
-  turmaId?: string
+  turmaId?: string,
+  incluirArquivados = false
 ) {
   const { session, user } = useAuth();
   const token = session?.access_token;
@@ -76,7 +77,7 @@ export function useClassEvents(
   const end = endDate || defaultEnd;
 
   return useQuery({
-    queryKey: ['class-events', { startDate: start, endDate: end, turmaId }],
+    queryKey: ['class-events', { startDate: start, endDate: end, turmaId, incluirArquivados }],
     queryFn: async () => {
       if (!token) {
         throw new ApiError('UNAUTHORIZED', 401, undefined, 'Usuário não autenticado.');
@@ -85,6 +86,7 @@ export function useClassEvents(
         startDate: start,
         endDate: end,
         turmaId,
+        incluirArquivados,
       });
     },
     enabled: !!token && hasClassAccess,

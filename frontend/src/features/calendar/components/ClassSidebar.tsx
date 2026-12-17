@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ShieldCheck, LogOut, AlertCircle, Loader2 } from 'lucide-react';
+import { ShieldCheck, LogOut, AlertCircle, Loader2, Flag } from 'lucide-react';
+import { ReportCycleIssueModal } from './ReportCycleIssueModal';
 
 import { useAuth } from '@/features/auth/contexts/AuthContext';
 import { useUsefulLinks } from '../../class-admin/hooks/useUsefulLinks';
@@ -15,6 +16,7 @@ export function ClassSidebar() {
   const hasClass = !!user?.turma;
 
   const [showConfirmLeave, setShowConfirmLeave] = useState(false);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [linksPage, setLinksPage] = useState(1);
   const [membersPage, setMembersPage] = useState(1);
@@ -277,9 +279,25 @@ export function ClassSidebar() {
                 </div>
               </div>
             )}
+
+            {user?.role === 'ALUNO' && (
+              <button
+                type="button"
+                onClick={() => setIsReportModalOpen(true)}
+                className="mt-3 w-full text-left text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-primary dark:hover:text-primary inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Flag className="w-3 h-3 shrink-0" />
+                <span>Liderança ou dados desatualizados? Avisar a Administração</span>
+              </button>
+            )}
           </div>
         )}
       </div>
+
+      <ReportCycleIssueModal
+        isOpen={isReportModalOpen}
+        onClose={() => setIsReportModalOpen(false)}
+      />
     </div>
   );
 }

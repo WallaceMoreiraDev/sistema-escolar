@@ -67,10 +67,15 @@ export const eventApi = {
 
   async listEvents(
     token: string,
-    query: { startDate: string; endDate: string; turmaId?: string }
+    query: { startDate: string; endDate: string; turmaId?: string; incluirArquivados?: boolean }
   ): Promise<ApiResponse<EventDTO[]>> {
     // Validação client-side fail-fast com o schema Zod oficial
-    listEventsQuerySchema.parse(query);
+    listEventsQuerySchema.parse({
+      startDate: query.startDate,
+      endDate: query.endDate,
+      turmaId: query.turmaId,
+      incluirArquivados: query.incluirArquivados ? 'true' : undefined,
+    });
 
     const searchParams = new URLSearchParams({
       startDate: query.startDate,
@@ -79,6 +84,9 @@ export const eventApi = {
 
     if (query.turmaId) {
       searchParams.append('turmaId', query.turmaId);
+    }
+    if (query.incluirArquivados) {
+      searchParams.append('incluirArquivados', 'true');
     }
 
     const res = await fetch(`${API_URL}/api/turmas/eventos?${searchParams.toString()}`, {

@@ -9,6 +9,7 @@ import {
   Circle,
   ExternalLink,
   AlertTriangle,
+  Archive,
   BookOpen,
   Paperclip,
 } from 'lucide-react';
@@ -22,16 +23,18 @@ import { sanitizeSafeUrl } from '@/utils/urlSecurity';
 export function EventModal() {
   const navigate = useNavigate();
   const { id } = useParams();
-  const { session } = useAuth();
+  const { session, user } = useAuth();
 
   const { data: rawEvent, isLoading, isError } = useClassEvent(id);
   const toggleMutation = useToggleEventCompletion();
   const isCompleted = !!rawEvent?.concluida;
+  const isArchivedEvent = Boolean(rawEvent?.arquivadoEm);
+  const isArchivedClass = user?.turma?.statusCiclo === 'arquivada';
+  const isReadOnly = isArchivedEvent || isArchivedClass;
 
   const handleToggleCompletion = () => {
-    if (rawEvent?.id) {
-      toggleMutation.mutate(rawEvent.id);
-    }
+    if (isReadOnly || !rawEvent?.id) return;
+    toggleMutation.mutate(rawEvent.id);
   };
 
   const [now] = useState(() => Date.now());
@@ -80,10 +83,12 @@ export function EventModal() {
         })
       : null;
 
+    const capitalizedDate = dateFormatted.charAt(0).toUpperCase() + dateFormatted.slice(1);
+
     event = {
       materia: rawEvent.materia,
       categoria: rawEvent.categoria,
-      dataHoraLimite: `${dateFormatted} às ${timeFormatted}`,
+      dataHoraLimite: `${capitalizedDate} às ${timeFormatted}`,
       dataReferenciaFormatted,
       descricao: rawEvent.descricao,
       anexoUrl: rawEvent.anexoUrl,
@@ -202,6 +207,12 @@ export function EventModal() {
                       Turma B
                     </span>
                   )}
+                  {isArchivedEvent && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                      <Archive className="w-3.5 h-3.5" />
+                      Arquivado
+                    </span>
+                  )}
                   {isCompleted ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 shadow-xs">
                       <CheckCircle2 className="w-3.5 h-3.5" />
@@ -231,7 +242,7 @@ export function EventModal() {
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
                   <Calendar className="w-4 h-4 text-primary shrink-0" />
-                  <span className="capitalize">{event.dataHoraLimite}</span>
+                  <span>{event.dataHoraLimite}</span>
                 </div>
                 {event.dataReferenciaFormatted && (
                   <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -241,29 +252,40 @@ export function EventModal() {
                 )}
               </div>
 
-              {/* Botão de Toggle de Conclusão */}
+              {/* Botão de Toggle de Conclusão ou Indicador Somente Leitura */}
               <div className="mt-4 pt-3 border-t border-slate-200/50 dark:border-slate-800/50">
-                <button
-                  type="button"
-                  onClick={handleToggleCompletion}
-                  className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm active:scale-[0.98] cursor-pointer ${
-                    isCompleted
-                      ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-950/50'
-                      : 'bg-primary text-white hover:bg-primary/90 hover:shadow'
-                  }`}
-                >
-                  {isCompleted ? (
-                    <>
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                      <span>Concluída (clique para reabrir)</span>
-                    </>
-                  ) : (
-                    <>
-                      <Circle className="w-4 h-4" />
-                      <span>Marcar como concluída</span>
-                    </>
-                  )}
-                </button>
+                {isReadOnly ? (
+                  <div className="w-full py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700">
+                    <Archive className="w-4 h-4 shrink-0" />
+                    <span>
+                      {isArchivedEvent
+                        ? 'Evento arquivado — somente leitura'
+                        : 'Turma encerrada — somente leitura'}
+                    </span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleToggleCompletion}
+                    className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm active:scale-[0.98] cursor-pointer ${
+                      isCompleted
+                        ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-950/50'
+                        : 'bg-primary text-white hover:bg-primary/90 hover:shadow'
+                    }`}
+                  >
+                    {isCompleted ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        <span>Concluída (clique para reabrir)</span>
+                      </>
+                    ) : (
+                      <>
+                        <Circle className="w-4 h-4" />
+                        <span>Marcar como concluída</span>
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             </div>
 

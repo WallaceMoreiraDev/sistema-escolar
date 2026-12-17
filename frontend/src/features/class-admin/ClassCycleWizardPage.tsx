@@ -8,6 +8,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { SaveActionFooter, SaveFeedbackStatus } from '@/components/ui/SaveActionFooter';
 import { ApiError } from '@/utils/apiError';
 import { getErrorMessage } from '@/utils/errorMessages';
+import { CURSOS_DISPONIVEIS, buildOfficialClassName } from '@/constants/classOptions';
 import { classCycleApi } from './api/classCycleApi';
 import { useExecuteClassCycle } from './hooks/useClassCycle';
 import { CycleIdentityStep, CycleIdentityValues } from './components/cycle/CycleIdentityStep';
@@ -55,17 +56,21 @@ export function ClassCycleWizardPage() {
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
   const [identity, setIdentity] = useState<CycleIdentityValues>(() => ({
-    nomeOficial: targetTurma?.nomeOficial || '',
+    ano: targetTurma?.ano || '1º',
+    curso: targetTurma?.curso || CURSOS_DISPONIVEIS[0],
     cicloLetivo: targetTurma?.cicloLetivo || String(new Date().getFullYear() + 1),
     turno: targetTurma?.turno || 'Manhã',
     localSala: targetTurma?.localSala || '',
   }));
 
+  const hasLocalSubgroupDivision =
+    user?.subgrupoTurma === 'TURMA_A' || user?.subgrupoTurma === 'TURMA_B';
+
   const [cleanup, setCleanup] = useState<CycleCleanupValues>(() => ({
     arquivarEventos: false,
     dataCorteYmd: new Date().toISOString().slice(0, 10),
     removerLinkIds: [],
-    pedirReconfirmacaoSubgrupo: false,
+    pedirReconfirmacaoSubgrupo: hasLocalSubgroupDivision,
     gerarNovoCodigo: false,
   }));
 
@@ -79,7 +84,8 @@ export function ClassCycleWizardPage() {
   useEffect(() => {
     if (targetTurma?.id && hydratedId !== targetTurma.id) {
       setIdentity({
-        nomeOficial: targetTurma.nomeOficial || '',
+        ano: targetTurma.ano || '1º',
+        curso: targetTurma.curso || CURSOS_DISPONIVEIS[0],
         cicloLetivo: targetTurma.cicloLetivo || String(new Date().getFullYear() + 1),
         turno: targetTurma.turno || 'Manhã',
         localSala: targetTurma.localSala || '',
@@ -88,20 +94,26 @@ export function ClassCycleWizardPage() {
     }
   }, [targetTurma, hydratedId]);
 
+  const generatedNomeOficial = useMemo(
+    () => buildOfficialClassName(identity.ano, identity.curso, identity.turno),
+    [identity.ano, identity.curso, identity.turno]
+  );
+
   const isDirty = useMemo(() => {
     if (!targetTurma) return false;
     return (
-      identity.nomeOficial.trim() !== (targetTurma.nomeOficial || '').trim() ||
+      identity.ano !== (targetTurma.ano || '1º') ||
+      identity.curso.trim() !== (targetTurma.curso || '').trim() ||
       identity.cicloLetivo.trim() !== (targetTurma.cicloLetivo || '2026').trim() ||
       identity.turno !== (targetTurma.turno || 'Manhã') ||
       identity.localSala.trim() !== (targetTurma.localSala || '').trim() ||
       cleanup.arquivarEventos ||
       cleanup.removerLinkIds.length > 0 ||
-      cleanup.pedirReconfirmacaoSubgrupo ||
+      cleanup.pedirReconfirmacaoSubgrupo !== hasLocalSubgroupDivision ||
       cleanup.gerarNovoCodigo ||
       leadership.modoLideranca !== 'continuar'
     );
-  }, [targetTurma, identity, cleanup, leadership]);
+  }, [targetTurma, identity, cleanup, leadership, hasLocalSubgroupDivision]);
 
   useEffect(() => {
     if (!isDirty) return;
@@ -133,8 +145,8 @@ export function ClassCycleWizardPage() {
     setSaveStatus('idle');
     setFeedbackMsg(null);
 
-    if (identity.nomeOficial.trim().length < 3) {
-      const msg = 'O nome oficial da turma deve ter pelo menos 3 caracteres.';
+    if (generatedNomeOficial.trim().length < 3) {
+      const msg = 'Selecione ano, curso e turno válidos para compor o nome da turma.';
       setSaveStatus('error');
       setFeedbackMsg(msg);
       toast.error(msg);
@@ -157,7 +169,9 @@ export function ClassCycleWizardPage() {
     try {
       const res = await executeMutation.mutateAsync({
         turmaId: turmaIdParam,
-        nomeOficial: identity.nomeOficial.trim(),
+        nomeOficial: generatedNomeOficial.trim(),
+        ano: identity.ano,
+        curso: identity.curso.trim(),
         cicloLetivo: identity.cicloLetivo.trim(),
         turno: identity.turno,
         localSala: identity.localSala.trim() || null,

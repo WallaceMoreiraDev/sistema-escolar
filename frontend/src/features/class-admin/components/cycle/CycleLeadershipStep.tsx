@@ -175,7 +175,7 @@ export function CycleLeadershipStep({ turmaId, values, onChange }: CycleLeadersh
       <div className="p-3.5 rounded-2xl bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-800/60 flex items-start gap-2.5 text-xs text-sky-900 dark:text-sky-200 font-medium">
         <Bell className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
         <span>
-          Ao concluir a virada, todos os alunos da turma receberão uma notificação no Inbox e por Web Push informando a atualização do ciclo.
+          Ao concluir a virada, todos os alunos da turma receberão uma notificação no Inbox e por Web Push (nos aparelhos com notificações ativadas) informando a atualização do ciclo.
         </span>
       </div>
     </div>

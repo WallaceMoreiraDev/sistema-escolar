@@ -6,13 +6,17 @@ import {
   ArchivePreviewDTO,
   ClassCycleAuditDTO,
   ClassCycleReportDTO,
+  CreateClassCycleReportPayload,
   ExecuteClassCyclePayload,
   ExecuteClassCycleResponse,
+  MyClassCycleReportsDTO,
+  ResolveClassCycleReportPayload,
   RestoreArchivedEventsPayload,
   RestoreArchivedEventsResponse,
   StatusCicloTurma,
   UpdateClassCycleStatusPayload,
 } from '@shared/types';
+import { SubgrupoTurma } from '@shared/types/user.types';
 import { ApiError } from '@/utils/apiError';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8787';
@@ -152,7 +156,7 @@ export const classCycleApi = {
   async resolveAdminReport(
     token: string,
     reportId: string,
-    observacao?: string | null
+    payload?: ResolveClassCycleReportPayload
   ): Promise<ApiResponse<ClassCycleReportDTO>> {
     const res = await fetch(`${API_URL}/api/admin/reportes-ciclo/${reportId}/resolver`, {
       method: 'PATCH',
@@ -160,7 +164,7 @@ export const classCycleApi = {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ observacao: observacao ?? null }),
+      body: JSON.stringify({ respostaAdmin: payload?.respostaAdmin ?? null }),
     });
     return parseJsonOrThrow<ApiResponse<ClassCycleReportDTO>>(res);
   },
@@ -170,5 +174,42 @@ export const classCycleApi = {
       headers: { Authorization: `Bearer ${token}` },
     });
     return parseJsonOrThrow<ApiResponse<ActiveClassDTO>>(res);
+  },
+
+  async reconfirmSubgroup(
+    token: string,
+    subgrupo: SubgrupoTurma
+  ): Promise<ApiResponse<{ subgrupoTurma: SubgrupoTurma; subgrupoConfirmadoVersao: number }>> {
+    const res = await fetch(`${API_URL}/api/turmas/ciclo/reconfirmar-subgrupo`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ subgrupo }),
+    });
+    return parseJsonOrThrow(res);
+  },
+
+  async getMyPendingReport(token: string): Promise<ApiResponse<MyClassCycleReportsDTO>> {
+    const res = await fetch(`${API_URL}/api/turmas/ciclo/reportes/meu`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return parseJsonOrThrow<ApiResponse<MyClassCycleReportsDTO>>(res);
+  },
+
+  async createReport(
+    token: string,
+    payload: CreateClassCycleReportPayload
+  ): Promise<ApiResponse<ClassCycleReportDTO>> {
+    const res = await fetch(`${API_URL}/api/turmas/ciclo/reportes`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    return parseJsonOrThrow<ApiResponse<ClassCycleReportDTO>>(res);
   },
 };

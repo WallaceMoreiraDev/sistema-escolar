@@ -1,13 +1,10 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Flag, Loader2, RefreshCw } from 'lucide-react';
+import { Eye, Flag, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  useAdminCycleReports,
-  useResolveAdminCycleReport,
-} from '@/features/class-admin/hooks/useClassCycle';
-import { ApiError } from '@/utils/apiError';
-import { getErrorMessage } from '@/utils/errorMessages';
+import { ClassCycleReportDTO } from '@shared/types';
+import { useAdminCycleReports } from '@/features/class-admin/hooks/useClassCycle';
+import { CycleReportDetailModal, formatReportDateTimeBrt } from './CycleReportDetailModal';
 
 /**
  * Aba de moderação de reportes de contestação de ciclo/liderança enviados por alunos.
@@ -16,14 +13,13 @@ export function CycleReportsTab() {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<'pendente' | 'resolvido' | 'todos'>('pendente');
-  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [selectedReport, setSelectedReport] = useState<ClassCycleReportDTO | null>(null);
 
   const { data: res, isLoading, isFetching, isError, refetch } = useAdminCycleReports(
     page,
     10,
     statusFilter
   );
-  const resolveMutation = useResolveAdminCycleReport();
 
   const handleManualRefresh = async () => {
     try {
@@ -40,22 +36,6 @@ export function CycleReportsTab() {
   const reports = res?.data ?? [];
   const pagination = res?.meta?.pagination;
   const totalPages = pagination?.totalPages ?? 1;
-
-  const handleResolve = async (reportId: string) => {
-    setResolvingId(reportId);
-    try {
-      await resolveMutation.mutateAsync({ reportId });
-      toast.success('Reporte marcado como resolvido.');
-    } catch (err) {
-      toast.error(
-        err instanceof ApiError
-          ? getErrorMessage(err.code, err.message)
-          : 'Erro ao resolver reporte.'
-      );
-    } finally {
-      setResolvingId(null);
-    }
-  };
 
   return (
     <div className="space-y-4">
@@ -113,9 +93,9 @@ export function CycleReportsTab() {
           {reports.map((report) => (
             <div
               key={report.id}
-              className="glass-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+              className="glass-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
             >
-              <div className="space-y-1.5 min-w-0">
+              <div className="space-y-1 min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-sm text-slate-900 dark:text-white">
                     {report.turmaNome || 'Turma'}
@@ -130,33 +110,22 @@ export function CycleReportsTab() {
                     {report.status}
                   </span>
                   <span className="text-[11px] text-slate-400">
-                    por {report.autorNome || 'Aluno'} ·{' '}
-                    {new Date(report.createdAt).toLocaleDateString('pt-BR')}
+                    por {report.autorNome || 'Aluno'} · {formatReportDateTimeBrt(report.createdAt)}
                   </span>
                 </div>
-                <p className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100">
+                <p className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 line-clamp-2">
                   {report.motivo}
                 </p>
-                {report.detalhes && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400">{report.detalhes}</p>
-                )}
               </div>
 
-              {report.status === 'pendente' && (
-                <button
-                  type="button"
-                  disabled={resolvingId === report.id}
-                  onClick={() => void handleResolve(report.id)}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 cursor-pointer self-start lg:self-center"
-                >
-                  {resolvingId === report.id ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  )}
-                  <span>Marcar como resolvido</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setSelectedReport(report)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 shrink-0 cursor-pointer self-start sm:self-center"
+              >
+                <Eye className="w-3.5 h-3.5 text-primary" />
+                <span>Ver detalhes</span>
+              </button>
             </div>
           ))}
 
@@ -185,6 +154,11 @@ export function CycleReportsTab() {
           )}
         </div>
       )}
+
+      <CycleReportDetailModal
+        report={selectedReport}
+        onClose={() => setSelectedReport(null)}
+      />
     </div>
   );
 }
