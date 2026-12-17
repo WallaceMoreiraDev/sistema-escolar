@@ -105,7 +105,11 @@ export class AdminClassController {
     const repo = new AdminClassRepository(supabase);
     const service = new AdminClassService(repo);
 
-    const { classes, pagination } = await service.listActiveClasses(query.page, query.limit);
+    const { classes, pagination } = await service.listActiveClasses(
+      query.page,
+      query.limit,
+      query.statusCiclo
+    );
     const dtos = ActiveClassDTOConverter.toDTOList(classes);
 
     const response: ApiResponse<ActiveClassDTO[]> = {

@@ -1,4 +1,4 @@
-import { UserProfileDTO, UserRole, SubgrupoTurma, AnoTurma, TurnoTurma } from '@shared/types';
+import { UserProfileDTO, UserRole, SubgrupoTurma, AnoTurma, TurnoTurma, StatusCicloTurma } from '@shared/types';
 
 export type RawTurmaJoin = {
   id: string;
@@ -8,6 +8,11 @@ export type RawTurmaJoin = {
   curso?: string | null;
   turno?: TurnoTurma | null;
   local_sala?: string | null;
+  ciclo_letivo?: string | null;
+  status_ciclo?: string | null;
+  lideranca_provisoria?: boolean | null;
+  virada_em?: string | null;
+  subgrupo_ciclo_versao?: number | null;
 };
 
 export type RawUserWithTurma = {
@@ -18,6 +23,7 @@ export type RawUserWithTurma = {
   onboarding_concluido: boolean;
   termos_aceitos_em?: string | null;
   subgrupo_turma?: string | null;
+  subgrupo_confirmado_versao?: number | null;
   turmas: RawTurmaJoin | RawTurmaJoin[] | null;
 };
 
@@ -38,6 +44,7 @@ export class UserDTO {
       onboardingConcluido: raw.onboarding_concluido,
       termosAceitosEm: raw.termos_aceitos_em ?? null,
       subgrupoTurma: (raw.subgrupo_turma as SubgrupoTurma) || 'GERAL',
+      subgrupoConfirmadoVersao: raw.subgrupo_confirmado_versao ?? 1,
       turma: turmaRaw
         ? {
             id: turmaRaw.id,
@@ -47,6 +54,11 @@ export class UserDTO {
             curso: turmaRaw.curso ?? null,
             turno: turmaRaw.turno ?? null,
             localSala: turmaRaw.local_sala ?? null,
+            cicloLetivo: turmaRaw.ciclo_letivo ?? '2026',
+            statusCiclo: (turmaRaw.status_ciclo as StatusCicloTurma) || 'ativa',
+            liderancaProvisoria: Boolean(turmaRaw.lideranca_provisoria),
+            viradaEm: turmaRaw.virada_em ?? null,
+            subgrupoCicloVersao: turmaRaw.subgrupo_ciclo_versao ?? 1,
           }
         : null,
     };

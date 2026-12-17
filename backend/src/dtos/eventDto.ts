@@ -85,6 +85,7 @@ export class EventDTOConverter {
       criadoPor: raw.criado_por,
       createdAt: raw.created_at,
       grupoDestinatario: (raw.grupo_destinatario as GrupoDestinatario) || 'TODOS',
+      arquivadoEm: raw.arquivado_em ?? null,
       concluida,
     };
   }

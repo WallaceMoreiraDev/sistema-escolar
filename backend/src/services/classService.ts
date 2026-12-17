@@ -134,6 +134,14 @@ export class ClassService {
         );
       }
 
+      if (message.includes('CLASS_ARCHIVED')) {
+        throw new AppError(
+          'CLASS_ARCHIVED',
+          403,
+          'Esta turma foi encerrada/arquivada e não aceita novos membros.'
+        );
+      }
+
       if (
         message.includes('ALREADY_IN_THIS_TURMA') ||
         message.includes('ALREADY_IN_ANOTHER_TURMA')

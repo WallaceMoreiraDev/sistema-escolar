@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { AdminClassController } from '../controllers/adminClassController';
 import { AdminStatsController } from '../controllers/adminStatsController';
 import { AdminSystemController } from '../controllers/adminSystemController';
+import { ClassCycleController } from '../controllers/classCycleController';
 import { GremioController } from '../controllers/gremioController';
 import { PlatformAnnouncementController } from '../controllers/platformAnnouncementController';
 import { authMiddleware, Variables } from '../middlewares/authMiddleware';
@@ -17,6 +18,10 @@ import {
   classRequestIdParamSchema,
   adminActiveClassesPaginationQuerySchema,
   classIdParamSchema,
+  adminUpdateClassCycleSchema,
+  listClassCycleReportsQuerySchema,
+  reportIdParamSchema,
+  resolveClassCycleReportSchema,
 } from '@shared/schemas/classSchema';
 import {
   adminGrowthQuerySchema,
@@ -137,6 +142,29 @@ adminRoutes.get(
   '/sistema/incidentes',
   validateQuery(listSecurityIncidentsQuerySchema),
   AdminSystemController.listIncidents
+);
+
+// PATCH /api/admin/turmas/:id/ciclo - Intervenção administrativa de ciclo/liderança
+adminRoutes.patch(
+  '/turmas/:id/ciclo',
+  validateParam(classIdParamSchema),
+  validateBody(adminUpdateClassCycleSchema),
+  ClassCycleController.adminUpdateClassCycle
+);
+
+// GET /api/admin/reportes-ciclo - Listagem paginada de reportes de contestação de ciclo
+adminRoutes.get(
+  '/reportes-ciclo',
+  validateQuery(listClassCycleReportsQuerySchema),
+  ClassCycleController.listAdminReports
+);
+
+// PATCH /api/admin/reportes-ciclo/:id/resolver - Marca reporte como resolvido
+adminRoutes.patch(
+  '/reportes-ciclo/:id/resolver',
+  validateParam(reportIdParamSchema),
+  validateBody(resolveClassCycleReportSchema),
+  ClassCycleController.resolveAdminReport
 );
 
 // PATCH /api/admin/gremio - Ativa/desativa o espaço do Grêmio e define o líder principal (apenas ADMIN)

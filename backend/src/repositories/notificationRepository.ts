@@ -245,6 +245,7 @@ export class NotificationRepository {
     const { data, error } = await this.supabase
       .from('eventos')
       .select('id, turma_id, materia, categoria, data_hora_limite, descricao, grupo_destinatario')
+      .is('arquivado_em', null)
       .gte('data_hora_limite', minIso)
       .lte('data_hora_limite', maxIso)
       .order('data_hora_limite', { ascending: true });

@@ -88,6 +88,8 @@ export class LinkService {
       );
     }
 
+    await this.userRepo.assertTurmaNotArchived(turmaId);
+
     // Moderação de Conteúdo em Duas Camadas
     await this.moderationService.validate(`${payload.titulo} ${payload.urlLink}`);
 
@@ -129,6 +131,8 @@ export class LinkService {
       );
     }
 
+    await this.userRepo.assertTurmaNotArchived(existing.turma_id);
+
     // Moderação de Conteúdo em Duas Camadas
     await this.moderationService.validate(`${payload.titulo} ${payload.urlLink}`);
 
@@ -165,6 +169,8 @@ export class LinkService {
         'Você não tem permissão para excluir links úteis de outra turma.'
       );
     }
+
+    await this.userRepo.assertTurmaNotArchived(link.turma_id);
 
     await this.linkRepo.delete(linkId);
   }

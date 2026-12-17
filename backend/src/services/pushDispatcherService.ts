@@ -292,6 +292,39 @@ export class PushDispatcherService {
   }
 
   /**
+   * Despacha Web Push best-effort para membros da turma após virada de ciclo,
+   * retomada ou troca de liderança (o registro no Inbox já é feito pela RPC no banco).
+   */
+  async dispatchClassCycleUpdate(params: {
+    turmaId: string;
+    title: string;
+    body: string;
+    url?: string;
+    autorId?: string | null;
+  }): Promise<BatchDispatchStats> {
+    const targets = await this.repo.findEventSubscriptions({
+      turmaId: params.turmaId,
+      grupoDestinatario: 'TODOS',
+      tipo: 'NOVA_ATIVIDADE',
+      autorId: params.autorId ?? null,
+    });
+
+    if (targets.length === 0) {
+      return { sentCount: 0, expiredRemovedCount: 0, failedCount: 0 };
+    }
+
+    const payload: WebPushPayloadDTO = {
+      title: truncateText(params.title, 80),
+      body: truncateText(params.body, 140),
+      url: params.url || '/app/dashboard',
+      tag: `ciclo-${params.turmaId}`,
+      type: 'SISTEMA',
+    };
+
+    return this.dispatchBatch(targets, payload, 'normal');
+  }
+
+  /**
    * Despacha notificação de novo aviso institucional do Mural Geral.
    */
   async dispatchNewNoticeNotification(
