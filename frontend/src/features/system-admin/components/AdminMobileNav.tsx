@@ -64,7 +64,7 @@ export function AdminMobileNav({ groups, currentSlug, pendingCount }: AdminMobil
         <div className="relative flex-1 min-w-0">
           <nav
             aria-label="Seções do Painel Administrativo"
-            className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pr-6"
+            className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pr-9"
           >
             {groups.map((group, groupIndex) => (
               <div key={group.title} className="flex items-center gap-1 shrink-0">
@@ -115,7 +115,7 @@ export function AdminMobileNav({ groups, currentSlug, pendingCount }: AdminMobil
           {/* Fade sutil à direita indicando rolagem horizontal */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-white/95 dark:from-slate-900/95 to-transparent"
+            className="pointer-events-none absolute inset-y-0 right-0 w-9 bg-gradient-to-l from-white/95 dark:from-slate-900/95 to-transparent"
           />
         </div>
 
