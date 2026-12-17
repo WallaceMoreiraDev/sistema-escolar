@@ -8,6 +8,8 @@ import {
   CreateClassCycleReportPayload,
   ExecuteClassCyclePayload,
   ExecuteClassCycleResponse,
+  MyClassCycleReportsDTO,
+  ResolveClassCycleReportPayload,
   RestoreArchivedEventsPayload,
   RestoreArchivedEventsResponse,
   StatusCicloTurma,
@@ -28,6 +30,7 @@ function scheduleBestEffortPush(
     body: string;
     url?: string;
     autorId?: string | null;
+    novoLiderId?: string | null;
   }
 ): void {
   const env = validateEnv(c.env);
@@ -100,8 +103,9 @@ export class ClassCycleController {
       turmaId: result.turmaId,
       title: `Turma atualizada para ${result.cicloLetivo}`,
       body: `A turma foi atualizada para ${result.nomeOficial}. Confira o calendário e seu subgrupo.`,
-      url: '/app/dashboard',
+      url: '/app/minha-turma',
       autorId: user.id,
+      novoLiderId: payload.modoLideranca === 'transferir' ? (payload.novoLiderId ?? null) : null,
     });
 
     const response: ApiResponse<ExecuteClassCycleResponse> = {
@@ -129,7 +133,7 @@ export class ClassCycleController {
         turmaId: result.turmaId,
         title: 'Ciclo da turma retomado',
         body: 'Sua turma voltou ao modo ativo no Prumo. Confira as novidades no painel.',
-        url: '/app/dashboard',
+        url: '/app/minha-turma',
         autorId: user.id,
       });
     }
@@ -217,7 +221,7 @@ export class ClassCycleController {
     );
 
     const report = await service.getMyPendingReport(user.id);
-    const response: ApiResponse<ClassCycleReportDTO | null> = {
+    const response: ApiResponse<MyClassCycleReportsDTO> = {
       success: true,
       data: report,
     };
@@ -260,15 +264,16 @@ export class ClassCycleController {
         turmaId: id,
         title: 'Liderança da turma atualizada',
         body: 'A administração atualizou a liderança responsável pela sua turma.',
-        url: '/app/dashboard',
+        url: '/app/minha-turma',
         autorId: admin.id,
+        novoLiderId: payload.novoLiderId ?? null,
       });
     } else if (result.statusCiclo === 'ativa') {
       scheduleBestEffortPush(c, {
         turmaId: id,
         title: 'Ciclo da turma retomado',
         body: 'Sua turma voltou ao modo ativo no Prumo.',
-        url: '/app/dashboard',
+        url: '/app/minha-turma',
         autorId: admin.id,
       });
     }
@@ -314,13 +319,14 @@ export class ClassCycleController {
     const supabase = c.get('supabase');
     const admin = c.get('user');
     const { id } = c.get('validParams') as { id: string };
+    const payload = (c.get('validBody') as ResolveClassCycleReportPayload | undefined) ?? {};
 
     const service = new ClassCycleService(
       new ClassCycleRepository(supabase),
       new UserRepository(supabase)
     );
 
-    const report = await service.resolveAdminReport(admin.id, id);
+    const report = await service.resolveAdminReport(admin.id, id, payload.respostaAdmin);
     const response: ApiResponse<ClassCycleReportDTO> = {
       success: true,
       data: report,

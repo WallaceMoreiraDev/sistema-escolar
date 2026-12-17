@@ -1,10 +1,12 @@
 import React from 'react';
 import { CheckCircle2, Circle } from 'lucide-react';
 import { useToggleEventCompletion } from '../../class-admin/hooks/useClassEvents';
+import { useAuth } from '@/features/auth/contexts/AuthContext';
 
 interface EventCheckboxProps {
   eventId: string;
   concluida?: boolean;
+  archived?: boolean;
   className?: string;
   size?: 'sm' | 'md' | 'lg';
 }
@@ -12,13 +14,17 @@ interface EventCheckboxProps {
 export function EventCheckbox({
   eventId,
   concluida = false,
+  archived = false,
   className = '',
   size = 'md',
 }: EventCheckboxProps) {
+  const { user } = useAuth();
   const toggleMutation = useToggleEventCompletion();
+  const isReadOnly = archived || user?.turma?.statusCiclo === 'arquivada';
 
   const handleToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isReadOnly) return;
     toggleMutation.mutate(eventId);
   };
 
@@ -29,6 +35,19 @@ export function EventCheckbox({
   };
 
   const iconSize = iconSizes[size] || iconSizes.md;
+
+  if (isReadOnly) {
+    if (!concluida) return null;
+    return (
+      <span
+        className={`p-1.5 rounded-full flex items-center justify-center shrink-0 text-emerald-600/75 dark:text-emerald-400/75 ${className}`}
+        title="Tarefa concluída (somente leitura)"
+        aria-label="Tarefa concluída (somente leitura)"
+      >
+        <CheckCircle2 className={`${iconSize} stroke-[2.2]`} />
+      </span>
+    );
+  }
 
   return (
     <button

@@ -301,22 +301,63 @@ export class PushDispatcherService {
     body: string;
     url?: string;
     autorId?: string | null;
+    novoLiderId?: string | null;
   }): Promise<BatchDispatchStats> {
-    const targets = await this.repo.findEventSubscriptions({
-      turmaId: params.turmaId,
-      grupoDestinatario: 'TODOS',
-      tipo: 'NOVA_ATIVIDADE',
-      autorId: params.autorId ?? null,
-    });
+    const targets = await this.repo.findClassCycleSubscriptions(
+      params.turmaId,
+      params.autorId ?? null
+    );
 
     if (targets.length === 0) {
       return { sentCount: 0, expiredRemovedCount: 0, failedCount: 0 };
     }
 
+    const defaultUrl = params.url || '/app/minha-turma';
+
+    if (params.novoLiderId) {
+      const leaderTargets = targets.filter((t) => t.user_id === params.novoLiderId);
+      const memberTargets = targets.filter((t) => t.user_id !== params.novoLiderId);
+
+      const [leaderStats, memberStats] = await Promise.all([
+        leaderTargets.length > 0
+          ? this.dispatchBatch(
+              leaderTargets,
+              {
+                title: 'Você assumiu a liderança da turma',
+                body: 'Acesse o Painel Turma para gerenciar eventos, links e membros.',
+                url: '/app/painel-turma',
+                tag: `ciclo-${params.turmaId}`,
+                type: 'SISTEMA',
+              },
+              'normal'
+            )
+          : Promise.resolve({ sentCount: 0, expiredRemovedCount: 0, failedCount: 0 }),
+        memberTargets.length > 0
+          ? this.dispatchBatch(
+              memberTargets,
+              {
+                title: truncateText(params.title, 80),
+                body: truncateText(params.body, 140),
+                url: defaultUrl,
+                tag: `ciclo-${params.turmaId}`,
+                type: 'SISTEMA',
+              },
+              'normal'
+            )
+          : Promise.resolve({ sentCount: 0, expiredRemovedCount: 0, failedCount: 0 }),
+      ]);
+
+      return {
+        sentCount: leaderStats.sentCount + memberStats.sentCount,
+        expiredRemovedCount: leaderStats.expiredRemovedCount + memberStats.expiredRemovedCount,
+        failedCount: leaderStats.failedCount + memberStats.failedCount,
+      };
+    }
+
     const payload: WebPushPayloadDTO = {
       title: truncateText(params.title, 80),
       body: truncateText(params.body, 140),
-      url: params.url || '/app/dashboard',
+      url: defaultUrl,
       tag: `ciclo-${params.turmaId}`,
       type: 'SISTEMA',
     };

@@ -175,6 +175,15 @@ export const executeClassCycleSchema = z
       .trim()
       .min(3, 'O nome oficial deve ter no mínimo 3 caracteres.')
       .max(255, 'O nome oficial deve ter no máximo 255 caracteres.'),
+    ano: anoTurmaEnum.nullable().optional(),
+    curso: z
+      .string()
+      .trim()
+      .min(2, 'O curso deve ter no mínimo 2 caracteres.')
+      .max(255, 'O curso deve ter no máximo 255 caracteres.')
+      .nullable()
+      .optional()
+      .transform((val) => (val && val.length > 0 ? val : null)),
     cicloLetivo: z
       .string({ required_error: 'O ciclo letivo é obrigatório.' })
       .trim()
@@ -245,10 +254,10 @@ export const createClassCycleReportSchema = z.object({
 });
 
 export const resolveClassCycleReportSchema = z.object({
-  observacao: z
+  respostaAdmin: z
     .string()
     .trim()
-    .max(500, 'A observação deve ter no máximo 500 caracteres.')
+    .max(1000, 'A resposta da administração deve ter no máximo 1000 caracteres.')
     .nullable()
     .optional()
     .transform((val) => (val && val.length > 0 ? val : null)),

@@ -6,6 +6,7 @@ import {
   CreateClassCycleReportPayload,
   ExecuteClassCyclePayload,
   ExecuteClassCycleResponse,
+  MyClassCycleReportsDTO,
   PaginationMeta,
   RestoreArchivedEventsPayload,
   RestoreArchivedEventsResponse,
@@ -98,6 +99,13 @@ export class ClassCycleService {
         'Você já possui um reporte pendente para esta turma.'
       );
     }
+    if (message.includes('REPORT_ALREADY_RESOLVED')) {
+      throw new AppError(
+        'REPORT_ALREADY_RESOLVED',
+        409,
+        'Este reporte já foi resolvido anteriormente.'
+      );
+    }
 
     throw new AppError('INTERNAL_SERVER_ERROR', 500, fallbackMessage);
   }
@@ -180,9 +188,9 @@ export class ClassCycleService {
     };
   }
 
-  async getMyPendingReport(userId: string): Promise<ClassCycleReportDTO | null> {
+  async getMyPendingReport(userId: string): Promise<MyClassCycleReportsDTO> {
     const turmaId = await this.resolveTargetTurmaId(userId);
-    return this.cycleRepo.findMyPendingReport(turmaId, userId);
+    return this.cycleRepo.findMyReports(turmaId, userId);
   }
 
   async createReport(
@@ -260,9 +268,14 @@ export class ClassCycleService {
     };
   }
 
-  async resolveAdminReport(adminId: string, reportId: string): Promise<ClassCycleReportDTO> {
+  async resolveAdminReport(
+    adminId: string,
+    reportId: string,
+    respostaAdmin?: string | null
+  ): Promise<ClassCycleReportDTO> {
+    void adminId;
     try {
-      return await this.cycleRepo.resolveReport(reportId, adminId);
+      return await this.cycleRepo.resolveReport(reportId, respostaAdmin);
     } catch (error) {
       this.translateCycleError(error, 'Erro ao resolver reporte de ciclo.');
     }

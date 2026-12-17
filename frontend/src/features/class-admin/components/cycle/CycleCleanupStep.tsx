@@ -194,7 +194,7 @@ export function CycleCleanupStep({
           <div className="min-w-0">
             <span className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
               <Users className="w-4 h-4 text-primary shrink-0" />
-              <span>Reconfirmar Turma A / B</span>
+              <span>Pedir reconfirmação de subgrupos (para turmas com divisão A / B)</span>
             </span>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Pede aos alunos que confirmem se continuam na Turma A, B ou Geral.

@@ -25,6 +25,11 @@ import { useAuth } from '@/features/auth/contexts/AuthContext';
 import { JoinClassModal } from '@/features/dashboard/components/JoinClassModal';
 import { CreateClassModal } from '@/features/dashboard/components/CreateClassModal';
 import { EventCheckbox } from './components/EventCheckbox';
+import {
+  ClassCyclePauseCard,
+  ClassCycleStatusBanner,
+} from './components/ClassCycleStatusBanner';
+import { ReportCycleIssueModal } from './components/ReportCycleIssueModal';
 import { SubgrupoTurma, GrupoDestinatario } from '@shared/types';
 
 const MONTH_NAMES = [
@@ -106,6 +111,7 @@ interface CalendarEventDisplay {
   title: string;
   description: string;
   concluida?: boolean;
+  arquivadoEm?: string | null;
   grupoDestinatario?: GrupoDestinatario;
   type: string;
   label: string;
@@ -126,6 +132,8 @@ export function CalendarPage() {
   const [viewMode, setViewMode] = useState<'SUMMARY' | 'MONTH_GRID'>('SUMMARY');
   const [typeFilter, setTypeFilter] = useState<FilterType>('TUDO');
   const [statusFilter, setStatusFilter] = useState<FilterStatus>('ALL');
+  const [showArchived, setShowArchived] = useState(false);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
   // Estados dos Menus
   const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -265,7 +273,7 @@ export function CalendarPage() {
   const queryStart = viewMode === 'SUMMARY' ? summaryStart : monthStart;
   const queryEnd = viewMode === 'SUMMARY' ? summaryEnd : monthEnd;
 
-  const { data: response, isLoading } = useClassEvents(queryStart, queryEnd);
+  const { data: response, isLoading } = useClassEvents(queryStart, queryEnd, undefined, showArchived);
   const realEvents = response?.data || [];
 
   const getCalendarEventStyles = (category: string) => {
@@ -401,6 +409,7 @@ export function CalendarPage() {
           title: ev.materia,
           description: ev.descricao || '',
           concluida: ev.concluida,
+          arquivadoEm: ev.arquivadoEm,
           grupoDestinatario: ev.grupoDestinatario,
           ...getCalendarEventStyles(ev.categoria),
         });
@@ -414,6 +423,7 @@ export function CalendarPage() {
           title: ev.materia,
           description: ev.descricao || '',
           concluida: ev.concluida,
+          arquivadoEm: ev.arquivadoEm,
           grupoDestinatario: ev.grupoDestinatario,
           ...getCalendarEventStyles(ev.categoria),
         });
@@ -701,6 +711,14 @@ export function CalendarPage() {
           )}
         </header>
 
+        {turma && (
+          <ClassCycleStatusBanner
+            hasEventsInPeriod={realEvents.length > 0}
+            showPushCta={true}
+            onOpenReport={() => setIsReportModalOpen(true)}
+          />
+        )}
+
         {/* BARRA DE DIVISÃO DA TURMA (Abaixo dos detalhes da turma e acima do calendário) */}
         {turma && (
           <div className="relative z-40 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:px-4 rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80 shadow-sm backdrop-blur-sm">
@@ -725,16 +743,39 @@ export function CalendarPage() {
               </div>
             </div>
 
-            {/* Seletor Customizado de Divisão: Simples, Bonito e Compacto */}
-            <div className="relative shrink-0 self-start sm:self-auto z-50" ref={divisionPopoverRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsDivisionOpen((prev) => !prev);
-                  setIsFilterOpen(false);
-                }}
-                className="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-primary/50 shadow-sm cursor-pointer"
+            {/* Seletor Customizado de Divisão + Toggle Mostrar Arquivados */}
+            <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+              <label
+                className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                title="Exibe eventos arquivados dentro do período selecionado no calendário"
               >
+                <input
+                  type="checkbox"
+                  checked={showArchived}
+                  onChange={(e) => setShowArchived(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-slate-300 text-primary focus:ring-primary"
+                />
+                <span>Mostrar arquivados</span>
+                <span className="hidden xl:inline text-[11px] text-slate-400 font-normal">
+                  (no período selecionado)
+                </span>
+              </label>
+
+              <div className="relative shrink-0 z-50" ref={divisionPopoverRef}>
+                <button
+                  type="button"
+                  disabled={turma.statusCiclo === 'arquivada'}
+                  onClick={() => {
+                    if (turma.statusCiclo === 'arquivada') return;
+                    setIsDivisionOpen((prev) => !prev);
+                    setIsFilterOpen(false);
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 shadow-sm ${
+                    turma.statusCiclo === 'arquivada'
+                      ? 'opacity-50 cursor-not-allowed'
+                      : 'hover:border-primary/50 cursor-pointer'
+                  }`}
+                >
                 <span className="text-slate-500 dark:text-slate-400 font-medium">Sua divisão:</span>
                 <span className="font-bold text-primary">
                   {user?.subgrupoTurma === 'TURMA_A'
@@ -780,6 +821,7 @@ export function CalendarPage() {
                   })}
                 </div>
               )}
+              </div>
             </div>
           </div>
         )}
@@ -917,8 +959,15 @@ export function CalendarPage() {
               </div>
             )}
 
-            {/* VISÃO DESKTOP: Grid 5 Colunas */}
-            <div className="hidden md:grid grid-cols-5 gap-6">
+            {/* VISÃO DESKTOP: Grid 5 Colunas (ou Card de Pausa se aguardando_virada sem eventos) */}
+            {!isLoading &&
+            turma?.statusCiclo === 'aguardando_virada' &&
+            !summaryDays.some((d) => d.events.length > 0) ? (
+              <div className="hidden md:block">
+                <ClassCyclePauseCard showPushCta={true} />
+              </div>
+            ) : (
+              <div className="hidden md:grid grid-cols-5 gap-6">
               {isLoading && turma ? (
                 Array.from({ length: 5 }).map((_, i) => (
                   <div
@@ -934,7 +983,7 @@ export function CalendarPage() {
                 ))
               ) : (
                 summaryDays.map((day) => (
-                  <div key={day.date} className="flex flex-col gap-4">
+                  <div key={day.date} className="flex flex-col gap-4 min-w-0 w-full">
                     <div
                       className={`text-center pb-3 border-b-2 transition-colors ${
                         day.isToday
@@ -960,7 +1009,7 @@ export function CalendarPage() {
                       </p>
                     </div>
 
-                    <div className="flex flex-col gap-3 max-h-[400px] overflow-y-auto custom-scrollbar pr-2">
+                    <div className="flex flex-col gap-3 max-h-[400px] overflow-y-auto custom-scrollbar">
                       {day.events.length > 0 ? (
                         day.events.map((event) => (
                           <div
@@ -969,7 +1018,7 @@ export function CalendarPage() {
                               e.stopPropagation();
                               navigate(`evento/${event.id}`);
                             }}
-                            className={`p-4 rounded-2xl cursor-pointer hover:scale-[1.02] active:scale-[0.98] transition-all shadow-sm ${
+                            className={`w-full p-4 rounded-2xl cursor-pointer hover:scale-[1.02] active:scale-[0.98] transition-all shadow-sm ${
                               event.isReferenceMarker
                                 ? 'border border-dashed border-slate-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/50 hover:border-primary/40'
                                 : `border-l-4 glass-card ${event.borderClass} ${event.bgClass}`
@@ -1001,9 +1050,19 @@ export function CalendarPage() {
                                     Turma B
                                   </span>
                                 )}
+                                {event.arquivadoEm && (
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                                    Arquivado
+                                  </span>
+                                )}
                               </div>
                               {!event.isReferenceMarker && (
-                                <EventCheckbox eventId={event.id} concluida={event.concluida} size="sm" />
+                                <EventCheckbox
+                                  eventId={event.id}
+                                  concluida={event.concluida}
+                                  archived={Boolean(event.arquivadoEm)}
+                                  size="sm"
+                                />
                               )}
                             </div>
                             <p
@@ -1031,7 +1090,8 @@ export function CalendarPage() {
                   </div>
                 ))
               )}
-            </div>
+              </div>
+            )}
 
             {/* VISÃO MOBILE: Linha do Tempo Focada */}
             <div className="flex flex-col md:hidden gap-6">
@@ -1121,7 +1181,11 @@ export function CalendarPage() {
                               </div>
                               {!event.isReferenceMarker && (
                                 <div className="shrink-0 pt-0.5">
-                                  <EventCheckbox eventId={event.id} concluida={event.concluida} />
+                                  <EventCheckbox
+                                    eventId={event.id}
+                                    concluida={event.concluida}
+                                    archived={Boolean(event.arquivadoEm)}
+                                  />
                                 </div>
                               )}
                             </div>
@@ -1491,7 +1555,11 @@ export function CalendarPage() {
                                 </div>
                                 {!event.isReferenceMarker && (
                                   <div className="shrink-0 pt-0.5">
-                                    <EventCheckbox eventId={event.id} concluida={event.concluida} />
+                                    <EventCheckbox
+                                      eventId={event.id}
+                                      concluida={event.concluida}
+                                      archived={Boolean(event.arquivadoEm)}
+                                    />
                                   </div>
                                 )}
                               </div>
@@ -1712,7 +1780,11 @@ export function CalendarPage() {
                           </div>
                           {!event.isReferenceMarker && (
                             <div className="shrink-0 pt-0.5">
-                              <EventCheckbox eventId={event.id} concluida={event.concluida} />
+                              <EventCheckbox
+                                eventId={event.id}
+                                concluida={event.concluida}
+                                archived={Boolean(event.arquivadoEm)}
+                              />
                             </div>
                           )}
                         </div>
@@ -1814,6 +1886,10 @@ export function CalendarPage() {
       <CreateClassModal
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
+      />
+      <ReportCycleIssueModal
+        isOpen={isReportModalOpen}
+        onClose={() => setIsReportModalOpen(false)}
       />
     </>
   );

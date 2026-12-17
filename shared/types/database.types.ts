@@ -927,6 +927,7 @@ export type Database = {
           motivo: string
           resolvido_em: string | null
           resolvido_por: string | null
+          resposta_admin: string | null
           status: string
           turma_id: string
         }
@@ -939,6 +940,7 @@ export type Database = {
           motivo: string
           resolvido_em?: string | null
           resolvido_por?: string | null
+          resposta_admin?: string | null
           status?: string
           turma_id: string
         }
@@ -950,6 +952,7 @@ export type Database = {
           motivo?: string
           resolvido_em?: string | null
           resolvido_por?: string | null
+          resposta_admin?: string | null
           status?: string
           turma_id?: string
         }
@@ -1188,7 +1191,9 @@ export type Database = {
       excluir_turma: { Args: { p_turma_id: string }; Returns: undefined }
       executar_virada_ciclo_turma: {
         Args: {
+          p_ano?: Database["public"]["Enums"]["ano_type"]
           p_ciclo_letivo: string
+          p_curso?: string
           p_data_corte_arquivamento?: string
           p_gerar_novo_codigo?: boolean
           p_lider_anterior_id?: string
@@ -1257,6 +1262,10 @@ export type Database = {
           p_user_id: string
         }
         Returns: undefined
+      }
+      resolver_reporte_ciclo: {
+        Args: { p_reporte_id: string; p_resposta_admin?: string }
+        Returns: Json
       }
       restaurar_eventos_arquivados: {
         Args: {

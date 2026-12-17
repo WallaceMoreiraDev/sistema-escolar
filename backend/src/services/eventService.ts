@@ -418,6 +418,16 @@ export class EventService {
       throw new AppError('NOT_FOUND', 404, 'Evento não encontrado.');
     }
 
+    if (event.arquivado_em !== null) {
+      throw new AppError(
+        'EVENT_ARCHIVED',
+        403,
+        'Eventos arquivados não podem ter o status de conclusão alterado.'
+      );
+    }
+
+    await this.userRepo.assertTurmaNotArchived(event.turma_id);
+
     const userProfile = await this.userRepo.getUserProfile(userId);
     if (!userProfile) {
       throw new AppError('AUTH_UNAUTHORIZED', 401, 'Usuário não autenticado.');

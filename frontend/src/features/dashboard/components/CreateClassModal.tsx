@@ -10,6 +10,11 @@ import {
 import { useCreateClassRequest } from '../../class-requests/hooks/useClassRequests';
 import { ApiError } from '@/utils/apiError';
 import { getErrorMessage } from '@/utils/errorMessages';
+import {
+  ANOS_DISPONIVEIS,
+  CURSOS_DISPONIVEIS,
+  TURNOS_DISPONIVEIS,
+} from '@/constants/classOptions';
 import { X } from 'lucide-react';
 
 interface CreateClassModalProps {
@@ -17,15 +22,6 @@ interface CreateClassModalProps {
   onClose: () => void;
   onSuccess?: () => void;
 }
-
-const CURSOS_DISPONIVEIS = [
-  'Administração',
-  'Automação Industrial',
-  'Desenvolvimento de Sistemas',
-  'Eletroeletrônica',
-  'Logística',
-  'Marketing',
-] as const;
 
 export function CreateClassModal({ isOpen, onClose, onSuccess }: CreateClassModalProps) {
   const createMutation = useCreateClassRequest();
@@ -132,9 +128,11 @@ export function CreateClassModal({ isOpen, onClose, onSuccess }: CreateClassModa
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:ring-2 focus:ring-primary outline-none"
                 >
                   <option value="" disabled>Selecione</option>
-                  <option value="1º">1º Ano</option>
-                  <option value="2º">2º Ano</option>
-                  <option value="3º">3º Ano</option>
+                  {ANOS_DISPONIVEIS.map((ano) => (
+                    <option key={ano} value={ano}>
+                      {ano} Ano
+                    </option>
+                  ))}
                 </select>
                 {errors.ano && (
                   <span className="text-xs font-bold text-red-500 mt-1 block">
@@ -153,10 +151,11 @@ export function CreateClassModal({ isOpen, onClose, onSuccess }: CreateClassModa
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:ring-2 focus:ring-primary outline-none"
                 >
                   <option value="" disabled>Selecione</option>
-                  <option value="Manhã">Manhã</option>
-                  <option value="Tarde">Tarde</option>
-                  <option value="Noite">Noite</option>
-                  <option value="Integral">Integral</option>
+                  {TURNOS_DISPONIVEIS.map((turno) => (
+                    <option key={turno} value={turno}>
+                      {turno}
+                    </option>
+                  ))}
                 </select>
                 {errors.turno && (
                   <span className="text-xs font-bold text-red-500 mt-1 block">

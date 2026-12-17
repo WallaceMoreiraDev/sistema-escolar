@@ -4,10 +4,12 @@ import { ApiError } from '@/utils/apiError';
 import { classCycleApi } from '../api/classCycleApi';
 import type {
   AdminUpdateClassCyclePayload,
+  CreateClassCycleReportPayload,
   ExecuteClassCyclePayload,
   RestoreArchivedEventsPayload,
   UpdateClassCycleStatusPayload,
 } from '@shared/types';
+import type { SubgrupoTurma } from '@shared/types/user.types';
 
 function invalidateCycleRelatedQueries(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: ['admin-active-classes'] });
@@ -152,11 +154,67 @@ export function useResolveAdminCycleReport() {
   const token = session?.access_token;
 
   return useMutation({
-    mutationFn: ({ reportId, observacao }: { reportId: string; observacao?: string | null }) => {
+    mutationFn: ({
+      reportId,
+      respostaAdmin,
+    }: {
+      reportId: string;
+      respostaAdmin?: string | null;
+    }) => {
       if (!token) throw new ApiError('UNAUTHORIZED', 401);
-      return classCycleApi.resolveAdminReport(token, reportId, observacao);
+      return classCycleApi.resolveAdminReport(token, reportId, { respostaAdmin });
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-cycle-reports'] });
+      queryClient.invalidateQueries({ queryKey: ['my-class-cycle-report'] });
+    },
+  });
+}
+
+export function useReconfirmSubgroup() {
+  const queryClient = useQueryClient();
+  const { session } = useAuth();
+  const token = session?.access_token;
+
+  return useMutation({
+    mutationFn: (subgrupo: SubgrupoTurma) => {
+      if (!token) throw new ApiError('UNAUTHORIZED', 401);
+      return classCycleApi.reconfirmSubgroup(token, subgrupo);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['me'] });
+      queryClient.invalidateQueries({ queryKey: ['class-events'] });
+    },
+  });
+}
+
+export function useMyClassCycleReport(enabled: boolean) {
+  const { session, user } = useAuth();
+  const token = session?.access_token;
+
+  return useQuery({
+    queryKey: ['my-class-cycle-report'],
+    queryFn: () => {
+      if (!token) throw new ApiError('UNAUTHORIZED', 401);
+      return classCycleApi.getMyPendingReport(token);
+    },
+    enabled: !!token && !!user?.turma && enabled,
+    staleTime: 1000 * 30,
+  });
+}
+
+export function useCreateClassCycleReport() {
+  const queryClient = useQueryClient();
+  const { session } = useAuth();
+  const token = session?.access_token;
+
+  return useMutation({
+    mutationFn: (payload: CreateClassCycleReportPayload) => {
+      if (!token) throw new ApiError('UNAUTHORIZED', 401);
+      return classCycleApi.createReport(token, payload);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['my-class-cycle-report'] });
       queryClient.invalidateQueries({ queryKey: ['admin-cycle-reports'] });
     },
   });
