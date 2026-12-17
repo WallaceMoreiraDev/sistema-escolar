@@ -1,39 +1,93 @@
-# 🎨 Guia de Estilos (Styleguide) - Plataforma Prumo
+# Guia de Estilos (Styleguide) - Plataforma Prumo
 
-Este documento define as diretrizes estéticas rigorosas do projeto. Qualquer nova tela, componente ou feature adicionada ao frontend DEVE obedecer estritamente a este padrão visual.
+Este documento define as diretrizes visuais e de interação do **Prumo - Plataforma Escolar**. Toda nova tela, componente ou fluxo do Frontend deve seguir rigorosamente este padrão.
 
-## 1. Tipografia
-A identidade jovem e moderna da plataforma é dada pela tipografia.
-- **Fonte Principal:** `Outfit` (importada do Google Fonts via `index.html`).
-- **Configuração no Tailwind:** Configurada globalmente como `font-sans`.
-- **Uso:** Não utilize outras fontes. Mantenha os títulos com pesos robustos (`font-bold`, `font-extrabold`) e textos auxiliares com pesos normais/médios (`font-medium`).
+---
 
-## 2. Paleta de Cores
-Toda a plataforma suporta Light e Dark Mode nativamente através de variáveis CSS.
-- **Cor Primária (Primary):** Vermelho vibrante (`hsl(0 72% 51%)`). Evita o padrão "azul corporativo" e traz dinamismo.
-- **Backgrounds e Foregrounds (Base):** Utilizamos a paleta **Slate** do Tailwind.
-  - No Light Mode: Fundos esbranquiçados (`Slate 50/100`) com texto escuro (`Slate 900`).
-  - No Dark Mode: Fundos profundos e escuros, evitando o preto absoluto.
-- **Atenção:** Nunca use cores fixas do Tailwind diretamente (como `bg-red-500` ou `text-gray-900`) em elementos da UI (a não ser em exceções muito específicas de badges). Sempre utilize as variáveis semânticas do shadcn (`bg-primary`, `text-foreground`, `bg-background`, `text-muted-foreground`), pois elas garantem a inversão automática no Dark Mode.
+## 1. Tipografia, Paleta e Tokens Semânticos
+- **Fonte Principal:** `Outfit` (Google Fonts, configurada como `font-sans` no Tailwind). Não misturar outras fontes; usar `font-bold`/`font-extrabold` para títulos e `font-medium` para textos auxiliares.
+- **Paleta Base e Dark/Light Mode:**
+  - **Primary:** Vermelho vibrante (`hsl(0 72% 51%)`, `--primary`).
+  - **Base:** Variáveis semânticas do sistema (`bg-background`, `text-foreground`, `bg-card`, `text-muted-foreground`, `border-border`) mapeadas sobre Slate no Light e Dark Mode (`frontend/src/index.css`).
+  - Nunca usar cores fixas chapadas (`bg-white`, `text-gray-900`) quando houver token semântico equivalente, preservando a inversão automática no Dark Mode.
+- **Tokens Semânticos de Status e Módulos:**
+  - Estados do sistema devem usar escalas consistentes de **success** (`emerald`), **warning** (`amber`), **info** (`sky`/`blue`) e **destructive** (`rose`/`red` via `--destructive`).
+  - Módulos com identidade própria (ex.: **Espaço do Grêmio**) podem adotar paleta temática dedicada controlada por variáveis/classes consistentes, mantendo contraste WCAG e compatibilidade com Light e Dark Mode.
 
-## 3. Identidade Visual (Glassmorphism & Depth)
-A plataforma NÃO é flat. Ela possui profundidade e sobreposições de vidro (Glassmorphism). O arquivo `index.css` possui utilitários prontos para isso:
-- **`glass`**: Aplica um leve fundo translúcido, desfoque (blur) e borda sutil. Ideal para headers ou pequenos componentes.
-- **`glass-card`**: A versão premium para cards (ex: resumos de provas). Traz arredondamento forte (`rounded-2xl`), desfoque, borda e um efeito de hover obrigatório que faz o card flutuar e projetar sombra (`hover:-translate-y-1 hover:shadow-xl`).
-- **`glass-panel`**: Para painéis maiores. Fundo mais opaco (`bg-white/80`) com desfoque máximo (`backdrop-blur-2xl`).
+---
 
-*Sempre que criar um novo container de conteúdo, priorize o uso de `glass-card` em vez de um fundo branco chapado com borda.*
+## 2. Identidade Visual (Glassmorphism & Profundidade)
+Utilitários oficiais disponíveis em `frontend/src/index.css`:
+- **`glass`**: Fundo translúcido (`bg-white/60 dark:bg-slate-900/65`), `backdrop-blur-xl` e borda sutil. Ideal para barras e controles leves.
+- **`glass-card`**: Superfície padrão de cards (`rounded-2xl`, borda, sombra e elevação no hover).
+- **`glass-panel`**: Painéis maiores, modais e barras de filtro (`bg-white/80 dark:bg-slate-900/90` com `backdrop-blur-2xl`).
+- **Background Global:** Mesh gradient sutil no `<body>` (Light e Dark) para dar profundidade real ao blur dos componentes.
+- **Arredondamento e Sombras:** Cards em `rounded-2xl` ou `rounded-3xl`; botões/inputs em `rounded-xl` ou `rounded-lg`; evitar cantos retos. Sombras coloridas sutis (ex.: `shadow-primary/20`) em CTAs principais.
 
-## 4. Backgrounds Globais
-O `<body />` da aplicação não possui uma cor sólida. Ele conta com um **Mesh Gradient Animado** sutil no fundo, criado diretamente no `index.css`. Esse gradiente reflete tons escuros e garante que os componentes "Glass" tenham algo orgânico para desfocar por trás deles.
+---
 
-## 5. Micro-animações e Interações
-Nenhum elemento deve aparecer na tela de forma "seca".
-- **Animações de Entrada:** Todas as telas devem usar as classes do `tailwindcss-animate` para entrar deslizando e aparecendo suavemente. 
-  - *Padrão:* `animate-in fade-in slide-in-from-bottom-4 duration-700`.
-- **Hover States:** Botões e cards devem responder ao mouse (`hover:scale-105`, `active:scale-95`, transições de cor).
-- **Glows Decorativos:** Grandes painéis (como o do PIX) podem conter "glows" de fundo, construídos com divs absolutas desfocadas (`blur-3xl bg-primary/20 pointer-events-none`).
+## 3. Feedback Único e Estados de Salvamento (Obrigatório)
+- **Toast Global Único:** Deve existir **1 único provedor de Toast global** no root da aplicação (escolha da implementação/biblioteca na etapa de código), garantindo feedback consistente sem banners duplicados pela tela.
+- **Ciclo de 4 Estados em Todo Botão de Salvar/Mutação:**
+  1. **`idle` / `dirty`:** Quando houver campos modificados, exibir indicador discreto de *"Alterações não salvas"*.
+  2. **`saving`:** Botão desabilitado com spinner (`Loader2 animate-spin`) e texto de progresso (ex.: *"Salvando..."*).
+  3. **`success`:** Feedback inline ao lado do botão (ex.: *"Salvo"*) + Toast global discreto.
+  4. **`error`:** Mensagem de erro inline clara e específica **sem limpar o que o usuário digitou**.
+- **Dirty Guard:** Em formulários com alterações não salvas, solicitar confirmação em modal amigável antes de fechar o modal/drawer ou trocar de aba.
 
-## 6. Padronização de Sombras e Arredondamento
-- **Bordas (Radius):** O sistema utiliza bordas generosas. Cards geralmente usam `rounded-2xl` ou `rounded-3xl`. Botões usam `rounded-xl` ou `rounded-lg`. Cantos retos (`rounded-none` ou `rounded-sm`) devem ser evitados.
-- **Sombras:** Sombras coloridas (ex: `shadow-primary/20`) são incentivadas para elementos primários, pois adicionam um "brilho" ao invés de uma sombra "suja" preta.
+---
+
+## 4. Camadas de `z-index` (Escala Fixa)
+Para impedir que notificações, dropdowns ou headers fiquem atrás de modais ou backdrops, seguir estritamente esta escala:
+- `z-0` / `z-10`: Conteúdo base e cards da página.
+- `z-20` / `z-30`: Headers sticky, barras de ação e rodapés sticky de formulário.
+- `z-40`: Dropdowns, menus contextuais e popovers.
+- `z-50`: Backdrops e modais/drawers (via Portal).
+- `z-[60]`: Toast global e alertas críticos do sistema (sempre acima de qualquer modal).
+
+---
+
+## 5. Modal vs. Página Dedicada
+- **Usar Modal apenas para:** confirmações destrutivas/dirty guard, avisos curtos ou formulários simples de etapa única.
+- **Usar Rota/Página Dedicada para:** módulos com múltiplas abas, CRUDs completos, upload de arquivos/imagens, listas paginadas ou fluxos com histórico (ex.: `/app/notificacoes`, Painel da Turma, Admin).
+
+---
+
+## 6. Navegação de Painéis Admin
+- **Limite de Abas Horizontais:** Máximo de **4 a 5 abas horizontais planas**.
+- **Acima de 5 seções:** Migrar para **sub-sidebar vertical agrupada por domínio** com rotas reais (sincronizadas por URL), garantindo **zero scrollbar horizontal no desktop**.
+
+---
+
+## 7. Hierarquia de Botões e Ações Destrutivas
+- **Primary (`bg-primary text-primary-foreground`):** 1 CTA principal por bloco/tela (ex.: *Salvar*, *Publicar*, *Criar*).
+- **Secondary (`bg-white/80 dark:bg-slate-800 border`):** Ações importantes alternativas (ex.: *Imprimir*, *Exportar*, *Editar*). Deve ter contraste claro para **nunca parecer desabilitado**.
+- **Ghost (`hover:bg-slate-100 dark:hover:bg-slate-800`):** Ações auxiliares leves (ex.: *Cancelar*, *Fechar*, *Ver detalhes*).
+- **Destructive (`text-destructive` / outline `rose`):** Ações raras e irreversíveis (ex.: *Excluir turma*, *Expulsar membro*). **Nunca** usar o mesmo peso visual sólido do CTA primário ao lado dele; exigir modal de confirmação amigável.
+
+---
+
+## 8. Formulários, Textos e Empty States
+- **Contador Live:** Todo campo com limite de caracteres (`maxLength`) deve exibir contador em tempo real (`atual/máximo`).
+- **Rodapé Sticky:** Formulários longos em páginas ou painéis devem manter a barra de salvar/cancelar fixa (`sticky bottom-0`) com fundo translúcido para evitar rolagem excessiva.
+- **Empty States Humanos:** Explicar com clareza o porquê de a lista estar vazia e qual o próximo passo (sem placeholders secos repetidos em períodos de pausa ou férias escolares).
+- **Texto Colado de Mensageiros e Emojis:**
+  - Proibido usar emojis nativos em labels, títulos, botões e código criados pela IA (usar **Lucide React**).
+  - Textos colados pelo usuário em avisos/atividades **não** devem ter seu conteúdo corrompido; formatação simples (negrito `*texto*` e links `https://`) deve usar renderização JSX segura (nunca `dangerouslySetInnerHTML` sem sanitização).
+
+---
+
+## 9. Cards de Estatísticas / KPIs (Legibilidade)
+Todo card de KPI em painéis analíticos deve obrigatoriamente conter 5 elementos:
+1. **Título claro** do indicador.
+2. **Número principal** em destaque.
+3. **Base / Denominador** (ex.: *"de 28 alunos"*).
+4. **Janela de tempo** explícita (ex.: *"últimos 7 dias"* ou *"nos últimos 30 dias"*).
+5. **Legenda curta** explicando o que o número significa na prática.
+- Métricas que representam o mesmo conceito na mesma tela devem obrigatoriamente vir da **mesma fonte e filtro**.
+
+---
+
+## 10. Animações Proporcionais
+- **Destaques e Boas-Vindas:** Preservar entradas suaves (`animate-in fade-in slide-in-from-bottom-4 duration-700`) e hover com elevação (`hover:-translate-y-1`) em cards de destaque, dashboard e onboarding.
+- **Telas Operacionais, Listas, Tabelas e Painéis Admin:** Restringir transições a **`150–250ms`** sem saltos verticais ou escalas exageradas, priorizando velocidade de leitura e clique.
